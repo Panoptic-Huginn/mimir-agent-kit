@@ -12,5 +12,5 @@ Inspect the repository root and `.github/workflows/*.yml` (specifically `pull_re
 | **`Justfile` / `Makefile` / `Taskfile.yml`** | Run dedicated check/CI targets (`just check`, `just ci`, `make check`, `make test`) |
 | **`Cargo.toml`** (Rust — `/rust-pro`) | `cargo fmt --all -- --check` && `cargo clippy --all-targets -- -D warnings` && `cargo test` |
 | **`package.json`** (Node / TypeScript) | `npm run lint` && `npm run typecheck` (or `npx tsc --noEmit`) && `npm test` |
-| **`go.mod`** (Go) | `test -z "$(gofmt -l .)"` && `go vet ./...` && `go test -race ./...` |
+| **`go.mod`** (Go - `/go-pro`) | `test -z "$(gofmt -l .)"` && `go vet ./...` && `test -z "$(go fix -diff ./...)"` && `go test -race ./...` (or `./skills/go-pro/scripts/verify_go_modern.sh <module-dir>`) |
 | **Markdown / Docs (`[tool.rumdl]` / MathJax)** | `rumdl check .` (or via `pre-commit`) and MathJax/LaTeX delimiter checks |
