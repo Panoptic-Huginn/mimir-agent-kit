@@ -19,6 +19,7 @@ EXPECTED_SKILLS = {
     "cpp-pro",
     "github-flow-lifecycle",
     "github-ops",
+    "go-pro",
     "jupyter-pro",
     "marimo-pair",
     "marimo-pro",
@@ -104,7 +105,7 @@ def test_plugin_manifest_and_workspace_discovery_configs() -> None:
 
 
 def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
-    """Ensure all 11 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
+    """Ensure all 12 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
     skills_dir = REPO_ROOT / "skills"
     discovered = {p.name for p in skills_dir.iterdir() if p.is_dir()}
     assert discovered == EXPECTED_SKILLS

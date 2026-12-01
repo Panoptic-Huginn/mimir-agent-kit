@@ -25,6 +25,7 @@ This skill governs end-to-end software delivery whenever repository files are cr
 
 - **`/github-ops`**: Non-code GitHub & GHEC (`Panoptic-Huginn`) repository, ruleset, backlog, Projects v2, security, and release operations.
 - **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+`, `alr 2.1+`) safety kernels and Silver/Gold proofs.
+- **`/go-pro`**: Idiomatic Go 1.27.4+ (`pixi` `go-cgo >=1.27.4`, `gofmt`, `go vet`, `go fix -diff`, `go test -race`, Google Go Styleguide, `RISC-V RVA23`) systems and cloud network engineering.
 - **`/python-pro`**: Python 3.15 (3.14 floor) (`uv` and `pixi`), `ruff`, `basedpyright`/`ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, and `rumdl`.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ (`pixi`, `clippy`, `cargo fmt`, Google Rust Styleguide) systems software.
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11, `cmake --workflow --preset`, `gersemi`) standards.
@@ -128,7 +129,7 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
 
 ### Stage 3: Implementation & Mandatory Pre-Commit Local CI Gate
 
-1. **Implement Scoped Changes & Tests:** Adhere to `AGENTS.md` and language skills (`/python-pro`, `/rust-pro`, `/cmake-pro`, `/c-pro`, `/cpp-pro`, `/ada-spark-pro`, `/marimo-pro`), adding unit/integration tests for new behavior or fixes.
+1. **Implement Scoped Changes & Tests:** Adhere to `AGENTS.md` and language skills (`/python-pro`, `/go-pro`, `/rust-pro`, `/cmake-pro`, `/c-pro`, `/cpp-pro`, `/ada-spark-pro`, `/marimo-pro`), adding unit/integration tests for new behavior or fixes.
 2. **Inspect `.github/workflows/*.yml` for PR Job Parity:** Check every workflow triggered by `pull_request` (e.g., `ci.yml`).
 3. **Execute the Full Local CI Pipeline BEFORE `git commit`:**
    Run all applicable checks until every step exits `0` cleanly without further formatter diffs (full table in [references/local-ci-matrix.md](references/local-ci-matrix.md)):

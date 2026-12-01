@@ -50,6 +50,7 @@ flowchart TD
 | `cpp-pro` | High-performance ISO C++23 (`LLVM/Clang 23.1.5`), Google Style + HFT/Embedded/Robotics, `pixi`, `<cstdint>`, `std::expected` & `<print>`, tiered coroutines, Abseil, Crubit, GTest/GBench | `examples/{pixi.toml,.clang-format,.clang-tidy,.pre-commit-config.yaml}`, `references/` |
 | `github-flow-lifecycle` | 6-stage Git & GitHub Flow code-delivery protocol: issue tracking, `<type>/<N>-<slug>` branch isolation, mandatory pre-commit local CI gate, PR self-healing | `references/`, paired with `rules/AGENTS.md` |
 | `github-ops` | Non-code GitHub & GHEC (`Panoptic-Huginn`) operations: repo provisioning/hardening, org & repo rulesets, custom properties, sub-issues/Projects v2, security triage, releases | `references/ghec-governance-and-recipes.md` |
+| `go-pro` | Idiomatic Go 1.27.4+ systems & cloud engineering (`pixi` `go-cgo >=1.27.4`), Google Go Styleguide, DSA interview patterns, GPUaaS network infra, and `RISC-V RVA23` | `examples/`, `references/`, `scripts/verify_go_modern.sh` |
 | `jupyter-pro` | Legacy Jupyter (`.ipynb`) & mandatory Google Colab maintenance + `marimo convert` migrations (`uv`, Python 3.14+, clean-output hygiene) | — |
 | `marimo-pair` | Live marimo reactive kernel driving, in-memory DAG state inspection, and durable notebook commits via `marimo._code_mode` | `scripts/`, `references/` |
 | `marimo-pro` | Reactive marimo Python notebooks, `mo.ui` widgets, DAG execution, `mo.state`, and dual `pixi`/`uv` toolchains | `references/` |
@@ -164,7 +165,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
 
 ## Using `mimir-agent-kit` in Cloud `remote-agents`
 
-Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json` and `.agents/rules.json` at its root, Remote Projects discover all 11 skills and `rules/AGENTS.md` natively.
+Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json` and `.agents/rules.json` at its root, Remote Projects discover all 12 skills and `rules/AGENTS.md` natively.
 
 ### Option A (Recommended): Native Multi-Repo Attachment in `Panoptic-Huginn`
 
@@ -186,7 +187,7 @@ git commit -m "chore(agents): attach mimir-agent-kit plugin submodule"
 
 ### Cloud Sandbox Notes & CLI Requirement
 
-- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **11 custom skills** and **`rules/AGENTS.md`** load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
+- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **12 custom skills** and **`rules/AGENTS.md`** load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
 - **CLI Version for `--remote-agent`**: Launching or attaching to Remote Agent sessions from a terminal (`agy --remote-agent`) requires `agy >= 1.4.12`. Upgrade via `agy update` if `agy --version` reports `1.4.11` or earlier.
 
 ---
