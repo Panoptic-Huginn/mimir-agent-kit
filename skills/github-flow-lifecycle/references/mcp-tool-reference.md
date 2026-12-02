@@ -1,15 +1,15 @@
-# `github-mcp-server` (`mimir-agent-kit_github`) Reference (`v2.2.0` Native Binary)
+# `github-mcp-server` (`mimir-agent-kit_github`) Reference (`v2.3.0` Native Binary)
 
-In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `v2.2.0` with `GITHUB_TOOLSETS=all` minus five excluded tools) exposes **`87` `tools/list` entries** (`scripts/validation/mcp_tool_manifest.json` / `GetMcpServerStates.toolCount`, including `delete_repository` and the app-only `ui_get` helper) and **`86` model-visible lazy-loaded tools** written as `.json` schema files under `~/.gemini/antigravity/mcp/mimir-agent-kit_github/` (Antigravity omits app-only `ui_get.json` and writes `instructions.md`). All `86` model-visible tools are invoked via `call_mcp_tool` with `ServerName: "mimir-agent-kit_github"` (or `"github"` if registered globally without plugin prefixing). Always inspect `~/.gemini/antigravity/mcp/mimir-agent-kit_github/<tool>.json` before first invocation so nested object and enum parameters match the exact JSON schema.
+In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `v2.3.0` with `GITHUB_TOOLSETS=all` minus five excluded tools) exposes **`90` `tools/list` entries** (`scripts/validation/mcp_tool_manifest.json` / `GetMcpServerStates.toolCount`, including `delete_repository` and the app-only `ui_get` helper) and **`89` model-visible lazy-loaded tools** written as `.json` schema files under `~/.gemini/antigravity/mcp/mimir-agent-kit_github/` (Antigravity omits app-only `ui_get.json` and writes `instructions.md`). All `89` model-visible tools are invoked via `call_mcp_tool` with `ServerName: "mimir-agent-kit_github"` (or `"github"` if registered globally without plugin prefixing). Always inspect `~/.gemini/antigravity/mcp/mimir-agent-kit_github/<tool>.json` before first invocation so nested object and enum parameters match the exact JSON schema.
 
-`scripts/github_mcp_launcher.py` bootstraps the official SHA-256-pinned `github/github-mcp-server` `v2.2.0` static binary into `${PLUGIN_DATA}` on both Ubuntu Linux and macOS (**zero Docker requirement**), scrubs unexpanded `${VAR}` token placeholders, injects `gh auth token --hostname github.com` into `GITHUB_PERSONAL_ACCESS_TOKEN` in memory, sets `GITHUB_FEATURES=mcp_apps_disable_form_deferral` (merged with any existing `GITHUB_FEATURES`), and `exec`s `github-mcp-server stdio --features=mcp_apps_disable_form_deferral` (dual CLI + env feature defense; `build_stdio_argv()` merges both because upstream Cobra/Viper `--features` overrides `GITHUB_FEATURES` when unmerged).
+`scripts/github_mcp_launcher.py` bootstraps the official SHA-256-pinned `github/github-mcp-server` `v2.3.0` static binary into `${PLUGIN_DATA}` on both Ubuntu Linux and macOS (**zero Docker requirement**), scrubs unexpanded `${VAR}` token placeholders, injects `gh auth token --hostname github.com` into `GITHUB_PERSONAL_ACCESS_TOKEN` in memory, sets `GITHUB_FEATURES=mcp_apps_disable_form_deferral` (merged with any existing `GITHUB_FEATURES`), and `exec`s `github-mcp-server stdio --features=mcp_apps_disable_form_deferral` (dual CLI + env feature defense; `build_stdio_argv()` merges both because upstream Cobra/Viper `--features` overrides `GITHUB_FEATURES` when unmerged).
 
 ---
 
 ## 1. MCP Apps Anti-Hallucination & `--refresh-live` Self-Healing (`Antigravity 2.34.0+`)
 
 1. **Why NO Interactive Form EVER Renders Over `call_mcp_tool`:**
-   - Antigravity App `2.34.0+` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` (`text/html;profile=mcp-app`) during `initialize`, which causes `github-mcp-server` `v2.2.0`'s `shouldDeferToForm()` to evaluate `clientSupportsUI() == true` on `issue_write`, `create_pull_request`, and `update_pull_request` whenever `mcp_apps_disable_form_deferral` is absent.
+   - Antigravity App `2.34.0+` advertises `capabilities.extensions["io.modelcontextprotocol/ui"]` (`text/html;profile=mcp-app`) during `initialize`, which causes `github-mcp-server` `v2.3.0`'s `shouldDeferToForm()` to evaluate `clientSupportsUI() == true` on `issue_write`, `create_pull_request`, and `update_pull_request` whenever `mcp_apps_disable_form_deferral` is absent.
    - However, because `mimir-agent-kit_github` is **lazy-loaded** (`~/.gemini/antigravity/mcp/mimir-agent-kit_github/*.json` strips `_meta.ui` and tools execute through the generic `call_mcp_tool` wrapper, which mounts no `ui://` `resourceUri` card) **and** `github-mcp-server` sets `isError: true` on deferred stubs (causing `go-sdk` to drop `structuredContent` and `call_mcp_tool` to fail the step), **no interactive MCP App form is EVER rendered in chat**.
 2. **Strict Anti-Hallucination Prohibition:**
    - Agents MUST **NEVER** claim an interactive PR or Issue form was shown/rendered in chat and MUST **NEVER** ask the user to review or click "Submit" if `issue_write`, `create_pull_request`, or `update_pull_request` ever returns `"An interactive form has been shown to the user..."`.
@@ -36,7 +36,7 @@ In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `
    - Custom subagents (`define_subagent`) require `EnableMCPTools: true` (or `invoke_subagent(TypeName: "self")`) to call `mimir-agent-kit_github`.
 3. **Query rulesets at `level: "repository"` during PR workflows:**
    - `repository_ruleset_read(level: "repository", method: "get_rules_for_branch", owner: "<owner>", repo: "<repo>", branch: "main")` works with baseline `gh` OAuth scopes (`repo`, `read:org`) and evaluates org-inherited rulesets automatically.
-   - `level: "organization"` calls `GET /orgs/<org>/rulesets`, which requires `admin:org` (returns `404` otherwise). Security alert tools (`list_dependabot_alerts`, `list_code_scanning_alerts`, `list_secret_scanning_alerts`) challenge for `security_events` (or `repo`). Unlock all non-code scopes once per workstation with:
+   - `level: "organization"` calls `GET /orgs/<org>/rulesets`, which requires `admin:org` (returns `404` otherwise). Security alert tools (`list_dependabot_alerts`, `update_dependabot_alert`, `list_code_scanning_alerts`, `update_code_scanning_alert`, `list_secret_scanning_alerts`, `update_secret_scanning_alert`) challenge for `security_events` (or `repo`). Unlock all non-code scopes once per workstation with:
 
      ```bash
      gh auth refresh --hostname github.com --scopes repo,read:org,workflow,admin:org,project,notifications,security_events
@@ -48,7 +48,7 @@ In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `
 
 ---
 
-## 3. Exact `v2.2.0` Parameter Reference & Traps
+## 3. Exact `v2.3.0` Parameter Reference & Traps
 
 | Lifecycle Step | Tool (`mimir-agent-kit_github`) | Exact Parameters & Edge Cases |
 | :--- | :--- | :--- |
@@ -62,15 +62,18 @@ In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `
 | **Read PR / checks / threads** | `pull_request_read` | `method: "get" \| "get_diff" \| "get_status" \| "get_files" \| "get_commits" \| "get_review_comments" \| "get_reviews" \| "get_comments" \| "get_check_runs"`. Note: `get_review_comments` uses cursor pagination (`perPage`, `after`); others use `page`, `perPage`. |
 | **Reply to thread** | `add_reply_to_pull_request_comment` | Reply on an existing review comment before resolving its thread. **Schema Trap:** Top-level `required` lists only `owner`, `repo`, `commentId`, yet `pullNumber` (`number`) is mandatory whenever `body` is set, and `commentId` must be the numeric comment ID (`number`, from `#discussion_r...`), **never** the GraphQL `PRRT_...` `threadId`. |
 | **Resolve thread** | `pull_request_review_write` | `method: "resolve_thread"`, `threadId: "PRRT_..."`. **Schema Trap:** JSON schema marks `owner`, `repo`, `pullNumber`, and `method` as `required`, even though server ignores the first three for `resolve_thread` — **always include all four**. |
-| **Update PR branch** | `update_pull_request_branch` | **Merge-commit only** (`v2.2.0` exposes no `rebase` option). **Do NOT call** when `required_linear_history` is active; rebase locally (`git fetch origin main && git rebase origin/main && git push --force-with-lease origin HEAD`). |
+| **Update PR branch** | `update_pull_request_branch` | **Merge-commit only** (`v2.3.0` exposes no `rebase` option). **Do NOT call** when `required_linear_history` is active; rebase locally (`git fetch origin main && git rebase origin/main && git push --force-with-lease origin HEAD`). |
 | **Workflow & jobs** | `actions_list` | `method: "list_workflow_runs"` (`workflow_runs_filter: {"branch": "<branch>"}`, optional `resource_id: "<workflow.yml>"`); `method: "list_workflow_jobs"` (`resource_id: "<run_id>"`, optional `workflow_jobs_filter: {"filter": "latest"}`). **Schema Trap:** `workflow_runs_filter` and `workflow_jobs_filter` **must** be native JSON objects (`{...}`), never JSON-encoded strings (`"{...}"`). |
 | **Failed logs** | `get_job_logs` | `owner`, `repo`, `run_id` (required with `failed_only: true`), `failed_only: true`, `return_content: true`, `tail_lines: 500` (or `job_id` for a single job). |
+| **Update Dependabot alert** | `update_dependabot_alert` | Added in `v2.3.0` (`/github-ops`; obtain explicit human approval before dismissing). Required: `owner`, `repo`, `alertNumber` (`integer >= 1`). Optional: `state` (`"open" \| "dismissed"`), `dismissed_reason` (`"fix_started" \| "inaccurate" \| "no_bandwidth" \| "not_used" \| "tolerable_risk"`, required when `state: "dismissed"`), `dismissed_comment` (`<= 280` chars), `assignees` (`string[]`; `[]` clears all; `"copilot-swe-agent[bot]"` starts remediation). |
+| **Update CodeQL alert** | `update_code_scanning_alert` | Added in `v2.3.0` (`/github-ops`; obtain explicit human approval before dismissing). Required: `owner`, `repo`, `alertNumber` (`integer >= 1`). Optional: `state` (`"open" \| "dismissed"`), `dismissed_reason` (`"false positive" \| "won't fix" \| "used in tests" \| "mitigated"`, non-null when dismissing), `dismissed_comment` (`<= 280` chars), `create_request` (`boolean`, delegated dismissal), `assignees` (`string[]`; `"copilot-swe-agent[bot]"` starts remediation and consumes Actions/AI credits). |
+| **Update secret alert** | `update_secret_scanning_alert` | Added in `v2.3.0` (`/github-ops`; obtain explicit human approval before resolving). Required: `owner`, `repo`, `alertNumber` (`integer >= 1`). **Schema Traps:** uses `state: "open" \| "resolved"` (not `"dismissed"`), `resolution` (`"false_positive" \| "wont_fix" \| "revoked" \| "used_in_tests"`, non-null when resolving; `"revoked"` does not revoke credentials), immutable `resolution_comment`, singular `assignee` (`string \| null`, not `assignees`), and `validity` (`"active" \| "inactive" \| null`, custom-pattern alerts only). |
 
 ---
 
 ## 4. Excluded Tools Notice (`GITHUB_EXCLUDE_TOOLS`)
 
-`mcp_config.json` excludes five upstream tools via `GITHUB_EXCLUDE_TOOLS`, leaving `87` `tools/list` entries in `scripts/validation/mcp_tool_manifest.json` (`86` model-visible `.json` schemas including `delete_repository`, which remains gated on explicit prior human confirmation per `rules/AGENTS.md`, plus app-only `ui_get`):
+`mcp_config.json` excludes five upstream tools via `GITHUB_EXCLUDE_TOOLS`, leaving `90` `tools/list` entries in `scripts/validation/mcp_tool_manifest.json` (`89` model-visible `.json` schemas including `delete_repository`, which remains gated on explicit prior human confirmation per `rules/AGENTS.md`, plus app-only `ui_get`):
 
 1. **64-character Antigravity identifier cap** (`^[a-zA-Z0-9_-]{1,64}$` — use `gh api` equivalents in [gh-cli-fallback.md](./gh-cli-fallback.md#3-replacements-for-excluded-mcp-tools-64-char-cap)):
    - `list_org_repository_security_advisories`

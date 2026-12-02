@@ -43,7 +43,7 @@ Before every tool invocation, enforce these invariants:
 
 1. **Branch Isolation Check:** Active local Git branch must **NEVER** be `main`, `master`, or a detached `HEAD` before modifying, staging, or committing files.
 2. **Docker-Free Native MCP Primary / Anti-Hallucination / Keyring Auth / Local-Git Boundary:**
-   - Use **`github-mcp-server`** (lazy-loaded `mimir-agent-kit_github` via `call_mcp_tool`, or global `github`; `86` model-visible tools / `87` `tools/list` entries in `v2.2.0`) as primary for remote GitHub operations. `scripts/github_mcp_launcher.py` caches the SHA-256-verified `v2.2.0` binary in `${PLUGIN_DATA}` on Linux and macOS, reads `gh auth token --hostname github.com` from the OS keyring (`jamielapointe` + `Panoptic-Huginn`, zero PATs on disk), and enforces dual `--features=mcp_apps_disable_form_deferral` + `GITHUB_FEATURES=mcp_apps_disable_form_deferral`.
+   - Use **`github-mcp-server`** (lazy-loaded `mimir-agent-kit_github` via `call_mcp_tool`, or global `github`; `89` model-visible tools / `90` `tools/list` entries in `v2.3.0`) as primary for remote GitHub operations. `scripts/github_mcp_launcher.py` caches the SHA-256-verified `v2.3.0` binary in `${PLUGIN_DATA}` on Linux and macOS, reads `gh auth token --hostname github.com` from the OS keyring (`jamielapointe` + `Panoptic-Huginn`, zero PATs on disk), and enforces dual `--features=mcp_apps_disable_form_deferral` + `GITHUB_FEATURES=mcp_apps_disable_form_deferral`.
    - **No MCP App Form Hallucination & Autonomous `--refresh-live` Self-Healing:** Antigravity `2.34.0+` advertises `io.modelcontextprotocol/ui` during `initialize`, but because `mimir-agent-kit_github` is lazy-loaded via the generic `call_mcp_tool` wrapper (stripping `_meta.ui.resourceUri`) and `github-mcp-server` sets `isError: true` on deferred stubs, **no interactive MCP App form is EVER rendered in chat**. **NEVER** claim a PR/Issue form was shown or ask the user to click "Submit" if `issue_write`, `create_pull_request`, or `update_pull_request` returns `"An interactive form has been shown to the user..."`. That error proves a stale pre-update `stdio` process lacks `--features=mcp_apps_disable_form_deferral`; immediately run:
 
      ```bash
@@ -77,7 +77,7 @@ Before every tool invocation, enforce these invariants:
 
 ## 3. Entry-State Decision Tree
 
-Evaluate workspace and remote GitHub state before modifying files (see [references/mcp-tool-reference.md](references/mcp-tool-reference.md) for `v2.2.0` schemas):
+Evaluate workspace and remote GitHub state before modifying files (see [references/mcp-tool-reference.md](references/mcp-tool-reference.md) for `v2.3.0` schemas):
 
 1. **On `main` or `master` with uncommitted edits:** Stash (`git stash push -u -m "wip: pre-branching stash"`), run **Stages 1–2**, `git stash pop` onto the feature branch, then run **Stage 3**.
 2. **Existing GitHub Issue `#<ISSUE_NUMBER>` supplied:** Call `issue_read` (`method: "get"` and `"get_comments"`) for acceptance criteria, skip issue creation in **Stage 1**, and proceed to **Stage 2**.
@@ -214,6 +214,6 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
 
 ## References
 
-- [references/mcp-tool-reference.md](references/mcp-tool-reference.md): `mimir-agent-kit_github` (`v2.2.0`) MCP Apps anti-hallucination & `--refresh-live` runbook, schemas, dual-owner routing, and excluded tools.
+- [references/mcp-tool-reference.md](references/mcp-tool-reference.md): `mimir-agent-kit_github` (`v2.3.0`) MCP Apps anti-hallucination & `--refresh-live` runbook, schemas, dual-owner routing, and excluded tools.
 - [references/gh-cli-fallback.md](references/gh-cli-fallback.md): Keyring `gh` auth & scope diagnostics, `--body-file -` LaTeX/Markdown safety, GraphQL `resolveReviewThread`, and Cloud Remote Agent `gh` recipes.
 - [references/local-ci-matrix.md](references/local-ci-matrix.md): Full multi-ecosystem Stage 3 pre-commit CI detection and command matrix.
