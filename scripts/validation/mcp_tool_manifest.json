@@ -107,10 +107,13 @@
     "sub_issue_write",
     "ui_get",
     "unstar_repository",
+    "update_code_scanning_alert",
+    "update_dependabot_alert",
     "update_gist",
     "update_issue_comment",
     "update_pull_request",
-    "update_pull_request_branch"
+    "update_pull_request_branch",
+    "update_secret_scanning_alert"
   ],
   "nasa_ads": [
     "author_network",

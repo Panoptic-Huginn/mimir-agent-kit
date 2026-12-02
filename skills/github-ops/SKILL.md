@@ -67,7 +67,7 @@ Inspect active scopes with `gh auth status`. Different non-code operations requi
 - **Baseline (`repo`, `read:org`, `gist`):** Repo CRUD, issues, PRs, repo-level ruleset reads (`includes_parents: true`), releases, Gists.
 - **Projects v2 (`project`):** Required by `projects_list`, `projects_get`, `projects_write`.
 - **Notifications (`notifications`):** Required by `list_notifications`, `dismiss_notification`, `manage_notification_subscription`.
-- **Security Alerts (`security_events` / `repo`):** Required by `list_dependabot_alerts`, `list_code_scanning_alerts` (returns `404 no analysis found` if CodeQL has never run), `list_secret_scanning_alerts`, and security advisory reads.
+- **Security Alerts (`security_events` / `repo`):** Required by `list_dependabot_alerts`, `update_dependabot_alert`, `list_code_scanning_alerts` (returns `404 no analysis found` if CodeQL has never run), `update_code_scanning_alert`, `list_secret_scanning_alerts`, `update_secret_scanning_alert`, and security advisory reads.
 - **Workflow Dispatch (`workflow`):** Required for workflow file/dispatch mutations outside `repo`.
 - **GHEC Organization Administration (`admin:org`):** Required for `repository_ruleset_read(level: "organization")`, authoring org-wide rulesets on `Panoptic-Huginn`, and org team/member mutations (returns `404` without `admin:org`).
 
@@ -81,7 +81,7 @@ gh auth refresh --hostname github.com --scopes repo,read:org,workflow,admin:org,
 
 ## 3. Tool Routing: `mimir-agent-kit_github` MCP vs. `gh` CLI
 
-Use **lazy-loaded `mimir-agent-kit_github`** (`call_mcp_tool`, `86` model-visible tools / `87` `tools/list` entries in `v2.2.0`, launched with dual `--features=mcp_apps_disable_form_deferral` + `GITHUB_FEATURES=mcp_apps_disable_form_deferral` so `issue_write`, `create_pull_request`, and `update_pull_request` execute directly) as primary for typed JSON operations, paired with **`gh` / `gh api`** where GitHub's REST/GraphQL surface extends beyond MCP's schema. Note: in native **`/swarm`**, only the **Coordinator** receives `call_mcp_tool` (swarm workers lack MCP server access and must ask `@coordinator` to execute `mimir-agent-kit_github` calls or use permitted `gh` read-only queries); for subagents, use `invoke_subagent(TypeName: "self")` or set `EnableMCPTools: true` on `define_subagent`.
+Use **lazy-loaded `mimir-agent-kit_github`** (`call_mcp_tool`, `89` model-visible tools / `90` `tools/list` entries in `v2.3.0`, launched with dual `--features=mcp_apps_disable_form_deferral` + `GITHUB_FEATURES=mcp_apps_disable_form_deferral` so `issue_write`, `create_pull_request`, and `update_pull_request` execute directly) as primary for typed JSON operations, paired with **`gh` / `gh api`** where GitHub's REST/GraphQL surface extends beyond MCP's schema. Note: in native **`/swarm`**, only the **Coordinator** receives `call_mcp_tool` (swarm workers lack MCP server access and must ask `@coordinator` to execute `mimir-agent-kit_github` calls or use permitted `gh` read-only queries); for subagents, use `invoke_subagent(TypeName: "self")` or set `EnableMCPTools: true` on `define_subagent`.
 
 ### MCP Apps Anti-Hallucination & Autonomous `--refresh-live` Self-Healing
 
@@ -101,7 +101,7 @@ Use **lazy-loaded `mimir-agent-kit_github`** (`call_mcp_tool`, `86` model-visibl
 | **Rulesets & Custom Properties** | `repository_ruleset_read`, `create_repository_ruleset` (repo/org/enterprise creation), `custom_properties_read`, `custom_properties_write` | `gh api -X PUT/DELETE "orgs/Panoptic-Huginn/rulesets/<id>"` or `"repos/<o>/<r>/rulesets/<id>"` (update/delete existing rulesets) |
 | **Issues, Sub-Issues & Labels** | `search_issues`, `list_issues`, `issue_read`, `issue_write`, `sub_issue_write`, `list_issue_types`, `list_label`, `label_write` | `gh label clone <src-repo> -R <dst-repo>` to clone standard label taxonomy across repos |
 | **GitHub Projects v2** | `projects_list`, `projects_get`, `projects_write` | `gh project list/view/item-add --owner <owner>` |
-| **Security & Supply-Chain** | `list_dependabot_alerts`, `get_dependabot_alert`, `list_code_scanning_alerts`, `get_code_scanning_alert`, `list_secret_scanning_alerts`, `list_repository_security_advisories` | `gh api "/orgs/Panoptic-Huginn/security-advisories"` (excluded from MCP to stay `<= 64` chars) |
+| **Security & Supply-Chain** | `list_dependabot_alerts`, `get_dependabot_alert`, `update_dependabot_alert`, `list_code_scanning_alerts`, `get_code_scanning_alert`, `update_code_scanning_alert`, `list_secret_scanning_alerts`, `get_secret_scanning_alert`, `update_secret_scanning_alert`, `list_repository_security_advisories` | `gh api "/orgs/Panoptic-Huginn/security-advisories"` (excluded from MCP to stay `<= 64` chars) |
 | **Releases, Discussions & Gists** | `list_releases`, `get_latest_release`, `get_release_by_tag`, `list_discussions`, `get_discussion`, `discussion_comment_write`, `list_gists`, `create_gist`, `update_gist` | `gh release create <tag> -R <o>/<r> --verify-tag --notes-file -` and binary asset uploads |
 | **Cross-Repo Code & Commit Audit** | `search_code`, `get_file_contents`, `list_commits`, `get_commit`, `actions_list`, `get_job_logs` | Multi-repository `gh repo list <owner> --json ...` inventory sweeps |
 
@@ -134,7 +134,7 @@ Use **lazy-loaded `mimir-agent-kit_github`** (`call_mcp_tool`, `86` model-visibl
    - **CodeQL / Code Scanning:** `list_code_scanning_alerts` (`state: "open"`)
    - **Secret Scanning:** `list_secret_scanning_alerts` (`state: "open"`, `hide_secret: true` — defaults to `false`, so always pass `true` to keep secret values out of transcripts)
    - **Renovate Dependency Dashboard & OpenSSF Scorecard:** `search_issues` (`"Dependency Dashboard"`) and `actions_list` (`list_workflow_runs` on `scorecard.yml` / `ci.yml`).
-3. Summarize findings prioritized by severity (`critical` -> `high` -> `medium` -> `low`) with clickable URLs. Do **not** dismiss security alerts without explicit user approval; if asked to patch a vulnerability in a repo, switch to **`/github-flow-lifecycle`**.
+3. Summarize findings prioritized by severity (`critical` -> `high` -> `medium` -> `low`) with clickable URLs. Do **not** dismiss or resolve security alerts (`update_dependabot_alert`, `update_code_scanning_alert`, `update_secret_scanning_alert`) without explicit user approval; if asked to patch a vulnerability in a repo, switch to **`/github-flow-lifecycle`**.
 
 ### Runbook D: Releases, Tags & Cross-Repo Research
 
