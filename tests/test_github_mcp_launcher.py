@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -99,13 +100,59 @@ def test_resolve_cache_root_handles_placeholders_and_os_defaults(
 
 def test_build_archive_url_enforces_github_https() -> None:
     """Release asset URLs always target https://github.com."""
-    url = launcher.build_archive_url(
-        "github-mcp-server_Darwin_arm64.tar.gz", version="2.2.0"
+    default_url = launcher.build_archive_url("github-mcp-server_Darwin_arm64.tar.gz")
+    assert (
+        default_url
+        == "https://github.com/github/github-mcp-server/releases/download/v2.3.0/github-mcp-server_Darwin_arm64.tar.gz"
+    )
+    explicit_url = launcher.build_archive_url(
+        "github-mcp-server_Linux_x86_64.tar.gz", version="2.3.0"
     )
     assert (
-        url
-        == "https://github.com/github/github-mcp-server/releases/download/v2.2.0/github-mcp-server_Darwin_arm64.tar.gz"
+        explicit_url
+        == "https://github.com/github/github-mcp-server/releases/download/v2.3.0/github-mcp-server_Linux_x86_64.tar.gz"
     )
+
+
+def test_production_version_and_platform_archive_specs_parity_and_drift_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Production constants bind v2.3.0 to 4 distinct 64-hex digests and ensure_binary fails closed on drift."""
+    assert launcher.GITHUB_MCP_SERVER_VERSION == "2.3.0"
+    assert launcher.PLATFORM_ARCHIVE_SPECS_VERSION == "2.3.0"
+    assert launcher.GITHUB_MCP_SERVER_VERSION == launcher.PLATFORM_ARCHIVE_SPECS_VERSION
+    assert set(launcher.PLATFORM_ARCHIVE_SPECS.keys()) == {
+        ("Linux", "x86_64"),
+        ("Linux", "aarch64"),
+        ("Darwin", "arm64"),
+        ("Darwin", "x86_64"),
+    }
+
+    hex64_re = re.compile(r"^[0-9a-f]{64}$")
+    digests = [
+        digest for _archive_name, digest in launcher.PLATFORM_ARCHIVE_SPECS.values()
+    ]
+    assert len(digests) == 4
+    assert len(set(digests)) == 4
+    for archive_name, digest in launcher.PLATFORM_ARCHIVE_SPECS.values():
+        assert archive_name.startswith("github-mcp-server_")
+        assert archive_name.endswith(".tar.gz")
+        assert hex64_re.match(digest)
+
+    def _forbid_platform(*_args: object, **_kwargs: object) -> tuple[str, str]:
+        raise AssertionError("ensure_binary must fail before platform resolution")
+
+    def _forbid_download(*_args: object, **_kwargs: object) -> bytes:
+        raise AssertionError("ensure_binary must fail before network download")
+
+    monkeypatch.setattr(launcher, "PLATFORM_ARCHIVE_SPECS_VERSION", "2.2.0")
+    monkeypatch.setattr(launcher, "normalize_platform", _forbid_platform)
+    monkeypatch.setattr(launcher, "_download_bytes", _forbid_download)
+
+    untouched_cache = tmp_path / "untouched-cache"
+    with pytest.raises(launcher.LauncherError, match="Checksum table version mismatch"):
+        launcher.ensure_binary(untouched_cache)
+    assert not untouched_cache.exists()
 
 
 def test_extract_verified_binary_verifies_sha256_and_writes_executable(
@@ -891,7 +938,7 @@ def test_refresh_live_mcp_server_polls_transition_to_ready(
                         "env": {"GITHUB_TOOLSETS": "all"},
                     },
                     "status": "MCP_SERVER_STATUS_READY",
-                    "tools": [{"name": f"tool_{idx}"} for idx in range(87)],
+                    "tools": [{"name": f"tool_{idx}"} for idx in range(90)],
                 }
             ]
         },
@@ -921,7 +968,7 @@ def test_refresh_live_mcp_server_polls_transition_to_ready(
 
     assert result["serverName"] == "mimir-agent-kit_github"
     assert result["status"] == "MCP_SERVER_STATUS_READY"
-    assert result["toolCount"] == 87
+    assert result["toolCount"] == 90
     assert len(sleeps) == 1
     assert seen_requests == [
         (

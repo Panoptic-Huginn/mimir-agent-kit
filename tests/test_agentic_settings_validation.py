@@ -2341,16 +2341,29 @@ def test_mcp009_unwraps_sh_c_launchers_for_pinning(tmp_path: Path) -> None:
     assert flagged == {"unpinned_docker", "unpinned_uvx"}
 
 
+def _mcp009_messages(config_file: Path) -> list[str]:
+    """Run validate_mcp_config_file and return all MCP009 issue messages.
+
+    Args:
+        config_file: Path to the MCP configuration file under test.
+
+    Returns:
+        List of MCP009 diagnostic message strings.
+    """
+    report = ValidationReport()
+    validate_mcp_config_file(config_file, report)
+    return [issue.message for issue in report.issues if issue.code == ErrorCode.MCP009]
+
+
 def test_mcp009_validates_native_github_mcp_launcher_sha256_pins(
     tmp_path: Path,
 ) -> None:
-    """MCP009 enforces exact SemVer and 4-platform 64-hex SHA-256 pins on scripts/github_mcp_launcher.py."""
-    digest = "b" * 64
-    scripts_dir = tmp_path / "scripts"
-    scripts_dir.mkdir()
-    launcher = scripts_dir / "github_mcp_launcher.py"
+    """MCP009 enforces SemVer parity and 4 mutually distinct 64-hex SHA-256 pins on scripts/github_mcp_launcher.py."""
+    d1, d2, d3, d4 = "1" * 64, "2" * 64, "3" * 64, "4" * 64
+    launcher = tmp_path / "scripts" / "github_mcp_launcher.py"
+    launcher.parent.mkdir()
     launcher.write_text(
-        f"GITHUB_MCP_SERVER_VERSION = '2.1.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{digest}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{digest}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{digest}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{digest}'),\n}}\n",
+        f"GITHUB_MCP_SERVER_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{d3}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d4}'),\n}}\n",
         encoding="utf-8",
     )
     config_file = tmp_path / "mcp_config.json"
@@ -2374,27 +2387,82 @@ def test_mcp009_validates_native_github_mcp_launcher_sha256_pins(
         encoding="utf-8",
     )
 
-    rep_ok = ValidationReport()
-    validate_mcp_config_file(config_file, rep_ok)
-    assert not any(i.code == ErrorCode.MCP009 for i in rep_ok.issues)
+    assert _mcp009_messages(config_file) == []
+
+    # Missing PLATFORM_ARCHIVE_SPECS_VERSION (or non-string-literal alias) must fail MCP009.
+    for missing_specs_ver_line in (
+        "",
+        "PLATFORM_ARCHIVE_SPECS_VERSION = GITHUB_MCP_SERVER_VERSION\n",
+    ):
+        launcher.write_text(
+            f"GITHUB_MCP_SERVER_VERSION = '2.3.0'\n{missing_specs_ver_line}PLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{d3}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d4}'),\n}}\n",
+            encoding="utf-8",
+        )
+        msgs = _mcp009_messages(config_file)
+        assert len(msgs) == 1
+        assert "PLATFORM_ARCHIVE_SPECS_VERSION" in msgs[0]
+
+    # Version drift between GITHUB_MCP_SERVER_VERSION and PLATFORM_ARCHIVE_SPECS_VERSION must fail MCP009.
+    launcher.write_text(
+        f"GITHUB_MCP_SERVER_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS_VERSION = '2.2.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{d3}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d4}'),\n}}\n",
+        encoding="utf-8",
+    )
+    msgs = _mcp009_messages(config_file)
+    assert len(msgs) == 1
+    assert "version drift" in msgs[0]
+
+    # Duplicate SHA-256 digests across platforms must fail MCP009.
+    launcher.write_text(
+        f"GITHUB_MCP_SERVER_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{d3}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d1}'),\n}}\n",
+        encoding="utf-8",
+    )
+    msgs = _mcp009_messages(config_file)
+    assert len(msgs) == 1
+    assert "duplicate SHA-256 digests" in msgs[0]
 
     # Drop Darwin/arm64 and SemVer pin -> must emit two MCP009 errors.
     launcher.write_text(
-        f"GITHUB_MCP_SERVER_VERSION = 'latest'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{digest}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{digest}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{digest}'),\n}}\n",
+        f"GITHUB_MCP_SERVER_VERSION = 'latest'\nPLATFORM_ARCHIVE_SPECS_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d4}'),\n}}\n",
         encoding="utf-8",
     )
-    rep_bad = ValidationReport()
-    validate_mcp_config_file(config_file, rep_bad)
-    mcp009_msgs = [i.message for i in rep_bad.issues if i.code == ErrorCode.MCP009]
-    assert len(mcp009_msgs) == 2
-    assert any("SemVer" in msg for msg in mcp009_msgs)
-    assert any("Darwin/arm64" in msg for msg in mcp009_msgs)
+    msgs = _mcp009_messages(config_file)
+    assert len(msgs) == 2
+    assert any("SemVer" in msg for msg in msgs)
+    assert any("Darwin/arm64" in msg for msg in msgs)
 
     # Missing launcher script must also fail MCP009.
     launcher.unlink()
-    rep_missing = ValidationReport()
-    validate_mcp_config_file(config_file, rep_missing)
     assert any(
-        i.code == ErrorCode.MCP009 and "missing binary launcher" in i.message
-        for i in rep_missing.issues
+        "missing binary launcher" in msg for msg in _mcp009_messages(config_file)
     )
+
+
+def test_renovate_isolates_github_mcp_server_behind_dashboard_approval() -> None:
+    """Regression (#52): github/github-mcp-server is decoupled from mcp-servers and gated on dashboard approval."""
+    renovate_path = REPO_ROOT / "renovate.jsonc"
+    rep = ValidationReport()
+    validate_renovate_file(renovate_path, rep)
+    assert rep.is_clean, f"Unexpected SUP004 issues: {rep.issues}"
+
+    renovate_data = json.loads(
+        strip_jsonc_comments(renovate_path.read_text(encoding="utf-8"))
+    )
+    package_rules = [
+        rule for rule in renovate_data.get("packageRules", []) if isinstance(rule, dict)
+    ]
+
+    mcp_servers_rules = [
+        rule for rule in package_rules if rule.get("groupSlug") == "mcp-servers"
+    ]
+    assert len(mcp_servers_rules) == 1
+    assert mcp_servers_rules[0].get("matchFileNames") == ["mcp_config.json"]
+
+    gms_rules = [
+        rule
+        for rule in package_rules
+        if rule.get("matchPackageNames") == ["github/github-mcp-server"]
+    ]
+    assert len(gms_rules) == 1
+    assert gms_rules[0].get("groupName") == "github-mcp-server"
+    assert gms_rules[0].get("groupSlug") == "github-mcp-server"
+    assert gms_rules[0].get("dependencyDashboardApproval") is True

@@ -100,23 +100,24 @@ _URL_CREDENTIAL_REDACTION_RE: Final[re.Pattern[str]] = re.compile(
     r"(://[^/\s:@]+:)[^/\s@]+(@)"
 )
 
-# Official SHA-256 archive digests from github-mcp-server_2.2.0_checksums.txt.
+# Official SHA-256 archive digests from github-mcp-server_2.3.0_checksums.txt.
+PLATFORM_ARCHIVE_SPECS_VERSION: Final[str] = "2.3.0"
 PLATFORM_ARCHIVE_SPECS: Final[dict[tuple[str, str], tuple[str, str]]] = {
     ("Linux", "x86_64"): (
         "github-mcp-server_Linux_x86_64.tar.gz",
-        "157c5664b273e5070126d414f88cbab765630acde588f75dafdf9998c2235c51",
+        "c420926e6a59bf29b18eb80c36f0f48fafb733c3c008bb1d487c294f4d3c6fd7",
     ),
     ("Linux", "aarch64"): (
         "github-mcp-server_Linux_arm64.tar.gz",
-        "d21e4fca8603b59d99380f1c332aaea36d73033d52b389867adf2124ee150983",
+        "6f79d97406ab6ac5a19f418f25ad5eca2a739f8d651d3b59595cbb90c0b8b648",
     ),
     ("Darwin", "arm64"): (
         "github-mcp-server_Darwin_arm64.tar.gz",
-        "5e46b05b87989d23267f0a69ee60a3acd1de51a72512ee5fcc2786ca60c54a6a",
+        "dbe8322b27ab50af8e378e0ceebabb98512ac481e498bd5d239d95a8c2a8a93e",
     ),
     ("Darwin", "x86_64"): (
         "github-mcp-server_Darwin_x86_64.tar.gz",
-        "a42e667b99915cf368b92aa419fd2f753549ea7133cb3572a3e7f3e2d4a8675b",
+        "38acb7d9794fde8e0bfe808ac2e6e3c99cd5d8191b7704758da7f9e6a476edf4",
     ),
 }
 
@@ -467,7 +468,14 @@ def ensure_binary(
 
     Returns:
         Path to the verified executable binary.
+
+    Raises:
+        LauncherError: If ``PLATFORM_ARCHIVE_SPECS_VERSION`` drifts from ``GITHUB_MCP_SERVER_VERSION``, or platform/download/verification fails.
     """
+    if PLATFORM_ARCHIVE_SPECS_VERSION != GITHUB_MCP_SERVER_VERSION:
+        raise LauncherError(
+            f"Checksum table version mismatch in github_mcp_launcher: PLATFORM_ARCHIVE_SPECS_VERSION={PLATFORM_ARCHIVE_SPECS_VERSION!r} != GITHUB_MCP_SERVER_VERSION={GITHUB_MCP_SERVER_VERSION!r}."
+        )
     sys_key, arch_key = normalize_platform(system_name, machine_name)
     archive_name, expected_sha256 = PLATFORM_ARCHIVE_SPECS[sys_key, arch_key]
     root = resolve_cache_root(cache_dir, system_name=sys_key)

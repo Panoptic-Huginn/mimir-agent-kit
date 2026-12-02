@@ -31,7 +31,10 @@ NPM_EXACT_PIN_PATTERN = re.compile(
     r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*@[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9._+-]*$"
 )
 LAUNCHER_SEMVER_PIN_PATTERN = re.compile(
-    r"GITHUB_MCP_SERVER_VERSION(?:\s*:[^=]+)?\s*=\s*['\"]([0-9]+\.[0-9]+\.[0-9]+)['\"]"
+    r"(?m)^\s*GITHUB_MCP_SERVER_VERSION(?:\s*:[^=\n]+)?\s*=\s*['\"]([0-9]+\.[0-9]+\.[0-9]+)['\"]"
+)
+LAUNCHER_SPECS_VERSION_PIN_PATTERN = re.compile(
+    r"(?m)^\s*PLATFORM_ARCHIVE_SPECS_VERSION(?:\s*:[^=\n]+)?\s*=\s*['\"]([0-9]+\.[0-9]+\.[0-9]+)['\"]"
 )
 LAUNCHER_ARCHIVE_SHA256_PATTERN = re.compile(
     r"\(\s*['\"](Linux|Darwin)['\"]\s*,\s*['\"](x86_64|aarch64|arm64)['\"]\s*\)\s*:\s*\(\s*['\"][^'\"]+['\"]\s*,\s*['\"]([0-9a-f]{64})['\"]",
@@ -386,7 +389,9 @@ def _validate_native_binary_launcher_pinning(
             continue
 
         script_text = script_path.read_text(encoding="utf-8")
-        if not LAUNCHER_SEMVER_PIN_PATTERN.search(script_text):
+        semver_match = LAUNCHER_SEMVER_PIN_PATTERN.search(script_text)
+        specs_version_match = LAUNCHER_SPECS_VERSION_PIN_PATTERN.search(script_text)
+        if not semver_match:
             report.add(
                 code=ErrorCode.MCP009,
                 message=f"Native launcher '{script_path.name}' for '{server_name}' lacks an exact SemVer GITHUB_MCP_SERVER_VERSION pin.",
@@ -394,11 +399,34 @@ def _validate_native_binary_launcher_pinning(
                 path=script_path,
                 suggestion="Pin GITHUB_MCP_SERVER_VERSION = 'X.Y.Z' in scripts/github_mcp_launcher.py.",
             )
-        pinned_platforms = {
-            (m.group(1), m.group(2))
-            for m in LAUNCHER_ARCHIVE_SHA256_PATTERN.finditer(script_text)
-        }
-        missing_platforms = REQUIRED_LAUNCHER_PLATFORMS - pinned_platforms
+        if not specs_version_match:
+            report.add(
+                code=ErrorCode.MCP009,
+                message=(
+                    f"Native launcher '{script_path.name}' for '{server_name}' lacks an exact SemVer PLATFORM_ARCHIVE_SPECS_VERSION string-literal pin."
+                ),
+                severity=Severity.ERROR,
+                path=script_path,
+                suggestion="Declare PLATFORM_ARCHIVE_SPECS_VERSION = 'X.Y.Z' as a string literal matching GITHUB_MCP_SERVER_VERSION directly above PLATFORM_ARCHIVE_SPECS.",
+            )
+        elif semver_match and specs_version_match.group(1) != semver_match.group(1):
+            report.add(
+                code=ErrorCode.MCP009,
+                message=(
+                    f"Native launcher '{script_path.name}' for '{server_name}' has version drift between GITHUB_MCP_SERVER_VERSION ('{semver_match.group(1)}') and PLATFORM_ARCHIVE_SPECS_VERSION ('{specs_version_match.group(1)}')."
+                ),
+                severity=Severity.ERROR,
+                path=script_path,
+                suggestion="Update PLATFORM_ARCHIVE_SPECS and PLATFORM_ARCHIVE_SPECS_VERSION together from the official github-mcp-server checksums.txt for GITHUB_MCP_SERVER_VERSION.",
+            )
+
+        platform_digests: dict[tuple[str, str], str] = {}
+        for match in LAUNCHER_ARCHIVE_SHA256_PATTERN.finditer(script_text):
+            plat_key = (match.group(1), match.group(2))
+            if plat_key in REQUIRED_LAUNCHER_PLATFORMS:
+                platform_digests[plat_key] = match.group(3)
+
+        missing_platforms = REQUIRED_LAUNCHER_PLATFORMS - platform_digests.keys()
         if missing_platforms:
             formatted = ", ".join(
                 f"{os_n}/{arch_n}" for os_n, arch_n in sorted(missing_platforms)
@@ -409,6 +437,16 @@ def _validate_native_binary_launcher_pinning(
                 severity=Severity.ERROR,
                 path=script_path,
                 suggestion="Pin official 64-character lowercase SHA-256 digests for Linux (x86_64, aarch64) and Darwin (arm64, x86_64).",
+            )
+        elif len(set(platform_digests.values())) != len(REQUIRED_LAUNCHER_PLATFORMS):
+            report.add(
+                code=ErrorCode.MCP009,
+                message=(
+                    f"Native launcher '{script_path.name}' for '{server_name}' reuses duplicate SHA-256 digests across platforms; expected {len(REQUIRED_LAUNCHER_PLATFORMS)} mutually distinct 64-hex values."
+                ),
+                severity=Severity.ERROR,
+                path=script_path,
+                suggestion="Pin each platform's distinct official 64-character lowercase SHA-256 archive digest in PLATFORM_ARCHIVE_SPECS.",
             )
 
 

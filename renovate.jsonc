@@ -140,11 +140,19 @@
         "custom.regex"
       ],
       "matchFileNames": [
-        "mcp_config.json",
-        "scripts/github_mcp_launcher.py"
+        "mcp_config.json"
       ],
       "groupName": "mcp server dependencies",
       "groupSlug": "mcp-servers"
+    },
+    {
+      "description": "Isolate github-mcp-server binary updates behind Dependency Dashboard approval so per-platform SHA-256 digests and tool manifests are synced together",
+      "matchPackageNames": [
+        "github/github-mcp-server"
+      ],
+      "groupName": "github-mcp-server",
+      "groupSlug": "github-mcp-server",
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Group uv / PEP 621 minor and patch dependency updates into a single weekly pull request",
