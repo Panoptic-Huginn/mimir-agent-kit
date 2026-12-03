@@ -75,6 +75,7 @@ flowchart TD
 | `nasa_ads` | `uv run --isolated --no-project --with mcp==2.3.0 ... scripts/nasa_ads_mcp_server.py` | NASA Astrophysics Data System (ADS) astrodynamics & physics literature | `ADS_API_TOKEN` |
 | `zotero` | `uvx zotero-mcp-server==0.17.4` | Zotero library search, collections, annotations, and BibTeX export | `ZOTERO_API_KEY`, `ZOTERO_LIBRARY_ID` |
 | `workspace` | `uvx workspace-mcp==2.7.1 --single-user` | Gmail, Google Drive, Docs, Sheets, Slides, and Calendar | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `USER_GOOGLE_EMAIL` |
+| `gemini-notebook` | `uvx --from notebooklm-mcp-cli==0.16.10 notebooklm-mcp` | Google Gemini Notebook (NotebookLM) notebooks, sources, grounded RAG queries, notes, and studio artifacts | None (OS keystore session via `nlm login`) |
 | `time` | `uvx mcp-server-time==2026.11.27` | Timezone-aware clock and timestamp conversion | None |
 
 > [!IMPORTANT]
@@ -143,7 +144,7 @@ rm -f ~/.gemini/config/AGENTS.md ~/.gemini/config/hooks.json
 rm -rf ~/.gemini/config/scripts
 ```
 
-Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that are now bundled inside `mimir-agent-kit` (`github` / `github-mcp-server`, `academic-mcp`, `arxiv`, `europe-pmc`, `nasa_ads`, `zotero`, `workspace` / `google-workspace`, `time`) so Antigravity does not spawn duplicate MCP server processes. Keep any machine-specific or project-only global servers if desired.
+Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that are now bundled inside `mimir-agent-kit` (`github` / `github-mcp-server`, `academic-mcp`, `arxiv`, `europe-pmc`, `gemini-notebook` / `notebooklm`, `nasa_ads`, `zotero`, `workspace` / `google-workspace`, `time`) so Antigravity does not spawn duplicate MCP server processes. Keep any machine-specific or project-only global servers if desired.
 
 ### Step 3: Enter Secret Keys in Antigravity (Stored in OS Keyring)
 
@@ -159,6 +160,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
    - **`ADS_API_TOKEN`**: Your NASA ADS API token (`https://ui.adsabs.harvard.edu/user/settings/token`).
    - **`ZOTERO_API_KEY`** & **`ZOTERO_LIBRARY_ID`**: From `https://www.zotero.org/settings/keys`.
    - **`GOOGLE_OAUTH_CLIENT_ID`**, **`GOOGLE_OAUTH_CLIENT_SECRET`**, **`USER_GOOGLE_EMAIL`**: Desktop OAuth 2.0 client credentials from Google Cloud Console (`https://console.cloud.google.com/apis/credentials`). On first `workspace` tool call, complete the one-time browser OAuth consent prompt.
+   - **Gemini Notebook (`gemini-notebook`)**: no variable to enter. Run `uvx --from notebooklm-mcp-cli==0.16.10 nlm login` once per machine to sign in to your Google account in Chrome and store session credentials in your OS keystore (verify with `uvx --from notebooklm-mcp-cli==0.16.10 nlm login --check`).
 4. Toggle **Mimir Agent Kit** **Enabled**. Verify active tools under **Additional Options (`...`) > MCP Servers**.
 
 ---

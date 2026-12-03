@@ -31,6 +31,7 @@ EXPECTED_MCP_SERVERS = {
     "academic-mcp",
     "arxiv",
     "europe-pmc",
+    "gemini-notebook",
     "github",
     "nasa_ads",
     "time",
@@ -192,6 +193,16 @@ def test_mcp_tool_manifest_covers_servers_and_fits_namespace_budget() -> None:
     assert forbidden_remote_file_tools.isdisjoint(manifest["github"])
     assert oversized_github_tools.isdisjoint(manifest["github"])
     assert "delete_repository" in manifest["github"]
+
+    expected_gemini_notebook_tools = {
+        "notebook_create",
+        "notebook_list",
+        "notebook_query",
+        "server_info",
+        "source_add",
+        "studio_create",
+    }
+    assert expected_gemini_notebook_tools <= set(manifest["gemini-notebook"])
 
 
 def test_mcp_config_variables_and_secret_hygiene() -> None:
