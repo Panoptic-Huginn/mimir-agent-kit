@@ -14,8 +14,8 @@ environment (the ``github`` server fetches its own token via ``gh auth token``).
 their previous manifest entry.
 
 Usage:
-    uv run python scripts/ci/snapshot_mcp_tools.py            # refresh manifest
-    uv run python scripts/ci/snapshot_mcp_tools.py --check    # report only
+    pixi run python scripts/ci/snapshot_mcp_tools.py            # refresh manifest
+    pixi run python scripts/ci/snapshot_mcp_tools.py --check    # report only
 """
 
 import argparse

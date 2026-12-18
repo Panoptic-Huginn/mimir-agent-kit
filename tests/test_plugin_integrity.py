@@ -236,10 +236,12 @@ def test_zero_hardcoded_machine_paths_or_plaintext_secrets() -> None:
         ".agents",
         ".agents/teamwork",
         ".basedpyright",
+        ".direnv",
         ".gemini",
         ".git",
         ".idea",
         ".mypy_cache",
+        ".pixi",
         ".pytest_cache",
         ".ruff_cache",
         ".rumdl_cache",
@@ -275,3 +277,22 @@ def test_zero_hardcoded_machine_paths_or_plaintext_secrets() -> None:
             assert match is None, (
                 f"Forbidden pattern {pattern.pattern!r} found in {path.relative_to(REPO_ROOT)}"
             )
+
+
+def test_pixi_manifest_lockfile_and_direnv_envrc() -> None:
+    """Validate single-lockfile Pixi workspace (`pixi.toml`, `pixi.lock`, no `uv.lock`) and `.envrc`."""
+    assert (REPO_ROOT / "pixi.toml").is_file(), "Missing pixi.toml"
+    assert (REPO_ROOT / "pixi.lock").is_file(), "Missing pixi.lock"
+    assert not (REPO_ROOT / "uv.lock").exists(), (
+        "Legacy uv.lock must not coexist with pixi.lock"
+    )
+    assert (REPO_ROOT / ".gitattributes").is_file(), "Missing .gitattributes"
+    gitattributes_text = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "pixi.lock merge=binary" in gitattributes_text
+
+    envrc_path = REPO_ROOT / ".envrc"
+    assert envrc_path.is_file(), "Missing .envrc"
+    envrc_text = envrc_path.read_text(encoding="utf-8")
+    assert "direnv_version 2.38.2" in envrc_text
+    assert "layout pixi -s bash --no-completions --change-ps1 false" in envrc_text
+    assert "source_env_if_exists .envrc.local" in envrc_text

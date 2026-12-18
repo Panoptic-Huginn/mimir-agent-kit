@@ -68,18 +68,18 @@ flowchart TD
 
 | MCP Server | Launcher | Purpose | OS Keyring Variables (`variables`) |
 | :--- | :--- | :--- | :--- |
-| `github` | `uv run --isolated --no-project ... scripts/github_mcp_launcher.py --cache-dir ${PLUGIN_DATA} -- --features=mcp_apps_disable_form_deferral` (`GITHUB_FEATURES=mcp_apps_disable_form_deferral`) | SHA-256-verified native `github-mcp-server` `v2.3.0` binary (zero Docker; `89` model-visible tools / `90` `tools/list` entries including app-only `ui_get`) for Issues, PRs, Rulesets, Projects, Security & Logs across **all** owners your `gh` login can reach | None (token from `gh auth token` at launch) |
-| `academic-mcp` | `uv run --isolated --no-project --with mcp==2.3.0 ... scripts/academic_mcp_server.py` | Standalone zero-repo-dependency SQLite FTS5 BM25 paper/chunk search (Pixi-safe) | `ACADEMIC_CORPUS_DB_PATH` |
-| `arxiv` | `uvx mcp-arxiv==0.1.0` | arXiv preprint search and metadata retrieval | None |
-| `europe-pmc` | `npx -y @cyanheads/pubmed-mcp-server@2.12.4` | PubMed / Europe PMC biomedical & life-science literature search | None |
-| `nasa_ads` | `uv run --isolated --no-project --with mcp==2.3.0 ... scripts/nasa_ads_mcp_server.py` | NASA Astrophysics Data System (ADS) astrodynamics & physics literature | `ADS_API_TOKEN` |
-| `zotero` | `uvx zotero-mcp-server==0.17.4` | Zotero library search, collections, annotations, and BibTeX export | `ZOTERO_API_KEY`, `ZOTERO_LIBRARY_ID` |
-| `workspace` | `uvx workspace-mcp==2.7.1 --single-user` | Gmail, Google Drive, Docs, Sheets, Slides, and Calendar | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `USER_GOOGLE_EMAIL` |
-| `gemini-notebook` | `uvx --from notebooklm-mcp-cli==0.16.10 notebooklm-mcp` | Google Gemini Notebook (NotebookLM) notebooks, sources, grounded RAG queries, notes, and studio artifacts | None (OS keystore session via `nlm login`) |
-| `time` | `uvx mcp-server-time==2026.11.27` | Timezone-aware clock and timestamp conversion | None |
+| `github` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x python ${PLUGIN_ROOT}/scripts/github_mcp_launcher.py --cache-dir ${PLUGIN_DATA} -- --features=mcp_apps_disable_form_deferral` (`GITHUB_FEATURES=mcp_apps_disable_form_deferral`) | SHA-256-verified native `github-mcp-server` `v2.3.0` binary (zero Docker; `89` model-visible tools / `90` `tools/list` entries including app-only `ui_get`) for Issues, PRs, Rulesets, Projects, Security & Logs across **all** owners your `gh` login can reach | None (token from `gh auth token` at launch) |
+| `academic-mcp` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x python ${PLUGIN_ROOT}/scripts/academic_mcp_server.py` | Standalone zero-repo-dependency SQLite FTS5 BM25 paper/chunk search (Pixi-safe) | `ACADEMIC_CORPUS_DB_PATH` |
+| `arxiv` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x uvx mcp-arxiv==0.1.0` | arXiv preprint search and metadata retrieval | None |
+| `europe-pmc` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x npx -y @cyanheads/pubmed-mcp-server@2.12.4` | PubMed / Europe PMC biomedical & life-science literature search | None |
+| `nasa_ads` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x python ${PLUGIN_ROOT}/scripts/nasa_ads_mcp_server.py` | NASA Astrophysics Data System (ADS) astrodynamics & physics literature | `ADS_API_TOKEN` |
+| `zotero` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x uvx zotero-mcp-server==0.17.4` | Zotero library search, collections, annotations, and BibTeX export | `ZOTERO_API_KEY`, `ZOTERO_LIBRARY_ID` |
+| `workspace` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x uvx workspace-mcp==2.7.1 --single-user` | Gmail, Google Drive, Docs, Sheets, Slides, and Calendar | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `USER_GOOGLE_EMAIL` |
+| `gemini-notebook` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x uvx --from notebooklm-mcp-cli==0.16.10 notebooklm-mcp` | Google Gemini Notebook (NotebookLM) notebooks, sources, grounded RAG queries, notes, and studio artifacts | None (OS keystore session via `nlm login`) |
+| `time` | `pixi run --frozen --manifest-path ${PLUGIN_ROOT}/pixi.toml -x uvx mcp-server-time==2026.11.27` | Timezone-aware clock and timestamp conversion | None |
 
 > [!IMPORTANT]
-> Antigravity registers plugin tools as `mcp_<plugin>_<server>_<tool>` and drops any identifier longer than 64 characters (`^[a-zA-Z0-9_-]{1,64}$`). With the 20-character prefix `mcp_mimir-agent-kit_`, server keys are kept short (`github`, `workspace`, `zotero`), and `GITHUB_EXCLUDE_TOOLS` excludes the two GitHub tools that still exceed 64 characters alongside the three forbidden remote file-mutation tools (`create_or_update_file`, `delete_file`, `push_files`), leaving `90` `tools/list` entries on `github` `v2.3.0` (`89` model-visible `.json` schemas + app-only `ui_get`). After adding a server or bumping a pinned version, refresh the tool inventory with `uv run python scripts/ci/snapshot_mcp_tools.py`. Export the server's `${VAR}` secrets first. The script writes `scripts/validation/mcp_tool_manifest.json`, which `validate_agentic_settings.py --strict` (`MCP008`) and `pytest` enforce offline in CI.
+> Antigravity registers plugin tools as `mcp_<plugin>_<server>_<tool>` and drops any identifier longer than 64 characters (`^[a-zA-Z0-9_-]{1,64}$`). With the 20-character prefix `mcp_mimir-agent-kit_`, server keys are kept short (`github`, `workspace`, `zotero`), and `GITHUB_EXCLUDE_TOOLS` excludes the two GitHub tools that still exceed 64 characters alongside the three forbidden remote file-mutation tools (`create_or_update_file`, `delete_file`, `push_files`), leaving `90` `tools/list` entries on `github` `v2.3.0` (`89` model-visible `.json` schemas + app-only `ui_get`). After adding a server or bumping a pinned version, refresh the tool inventory with `pixi run python scripts/ci/snapshot_mcp_tools.py`. Export the server's `${VAR}` secrets first. The script writes `scripts/validation/mcp_tool_manifest.json`, which `validate_agentic_settings.py --strict` (`MCP008`) and `pytest` enforce offline in CI.
 
 ---
 
@@ -91,7 +91,7 @@ flowchart TD
    - **Ubuntu 24.04**: Encrypted inside **GNOME Keyring / FreeDesktop Secret Service** (`libsecret` / `Passwords and Keys`).
    - **macOS**: Encrypted inside **macOS Login Keychain** (`Keychain Access.app`).
    - **Headless Linux Fallback**: Only if D-Bus Secret Service is absent does Antigravity fall back to a `0600` local credential store under `~/.gemini/`.
-2. **In-Memory Runtime Injection**: Whenever Antigravity spawns an MCP child process (`uvx`, `uv`, `npx`), the Language Server reads the secret from the OS Keyring and injects it directly into the child process's environment in memory. Your Git working tree (`~/development/mimir-agent-kit`) stays 100% clean across `git status` and `git pull`.
+2. **In-Memory Runtime Injection**: Whenever Antigravity spawns an MCP child process (`pixi run --frozen ...`), the Language Server reads the secret from the OS Keyring and injects it directly into the child process's environment in memory. Your Git working tree (`~/development/mimir-agent-kit`) stays 100% clean across `git status` and `git pull`.
 3. **GitHub uses a Docker-free SHA-256-pinned native binary + `gh` keyring token**: `scripts/github_mcp_launcher.py` downloads the official `github/github-mcp-server` `v2.3.0` release archive once into `${PLUGIN_DATA}`, verifies its 64-character SHA-256 digest in memory before extraction, reads `gh auth token --hostname github.com` from your OS keyring (`libsecret` on Ubuntu, Login Keychain on macOS), sets `GITHUB_FEATURES=mcp_apps_disable_form_deferral` (merged with any existing `GITHUB_FEATURES`), and `exec`s `github-mcp-server stdio --features=mcp_apps_disable_form_deferral` directly with `GITHUB_PERSONAL_ACCESS_TOKEN` in memory (never in `argv` or on disk). Dual CLI + `GITHUB_FEATURES` enforcement ensures `issue_write`, `create_pull_request`, and `update_pull_request` execute directly via the GitHub API when Antigravity `2.34.0+` advertises `io.modelcontextprotocol/ui` (since lazy-loaded `call_mcp_tool` + `isError: true` never renders interactive MCP App forms in chat), and `GITHUB_EXCLUDE_TOOLS` enforces server-level exclusion of remote file-mutation tools (`create_or_update_file`, `delete_file`, `push_files`) alongside the two >64-character upstream tool names. One `gh` OAuth login covers both your personal account (`jamielapointe`) and GitHub Enterprise Cloud organizations (`Panoptic-Huginn`), with **zero Docker daemon required** on macOS or Linux.
 4. **Safe First-Boot Gating**: Because `mcp_config.json` declares `variables`, Antigravity automatically keeps `mimir-agent-kit` in a **Configure / Setup Required** state on a newly cloned machine until you fill in its variables once. (If enabled beforehand, `scripts/academic_mcp_server.py` safely falls back to `~/.local/share/mimir-agent-kit/academic_corpus.db`.)
 
@@ -101,20 +101,23 @@ flowchart TD
 
 ### Prerequisites
 
-Ensure these CLI runtimes are installed and on `PATH` on both Ubuntu 24.04 and macOS (**zero Docker daemon required**):
+Ensure these CLI runtimes are installed and on `PATH` on both Ubuntu 24.04 and macOS (**zero Docker daemon, standalone `uv`, or separate Node.js host install required**—`pixi.toml` provisions `python`, `uv`/`uvx`, `nodejs`/`npx`, `taplo`, and `actionlint` from `conda-forge`):
 
-- **`git`** and **`uv`** (`>= 0.10`, provides both `uv` and `uvx`) — `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- **Node.js / `npx`** (`>= 22`, used by `europe-pmc`)
+- **`git`** and **`pixi`** (`>= 0.85.0`) — `curl -fsSL https://pixi.sh/install.sh | sh` (ensure `~/.pixi/bin` is on your login shell `PATH`)
+- **`direnv`** (`>= 2.38.2`, optional automatic shell activation guarding `pixi.toml` and `pixi.lock` via `.envrc`) — `pixi global install direnv`
 - **GitHub CLI** (`gh`, authenticated once per machine with `gh auth login --hostname github.com --git-protocol ssh`). Recommended full-capability scope refresh for `Panoptic-Huginn` Enterprise Organization Owner + Security + Actions + Projects: `gh auth refresh --hostname github.com --scopes repo,read:org,workflow,admin:org,project,notifications,security_events`.
 
-### Step 1: Clone & Symlink into Antigravity's Global Plugins Directory
+### Step 1: Clone, Sync Pixi Environment & Symlink into Antigravity's Global Plugins Directory
 
 Run the exact same commands on **Ubuntu 24.04** and **macOS**:
 
 ```bash
-# 1. Clone into your local development directory
+# 1. Clone into your local development directory and install the locked Pixi environment
 mkdir -p ~/development
 git clone git@github.com:Panoptic-Huginn/mimir-agent-kit.git ~/development/mimir-agent-kit
+cd ~/development/mimir-agent-kit
+pixi install --locked
+direnv allow  # if direnv >= 2.38.2 is hooked into your shell
 
 # 2. Register as a global Antigravity plugin via symlink (so `git pull` updates live)
 mkdir -p ~/.gemini/config/plugins
@@ -160,7 +163,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
    - **`ADS_API_TOKEN`**: Your NASA ADS API token (`https://ui.adsabs.harvard.edu/user/settings/token`).
    - **`ZOTERO_API_KEY`** & **`ZOTERO_LIBRARY_ID`**: From `https://www.zotero.org/settings/keys`.
    - **`GOOGLE_OAUTH_CLIENT_ID`**, **`GOOGLE_OAUTH_CLIENT_SECRET`**, **`USER_GOOGLE_EMAIL`**: Desktop OAuth 2.0 client credentials from Google Cloud Console (`https://console.cloud.google.com/apis/credentials`). On first `workspace` tool call, complete the one-time browser OAuth consent prompt.
-   - **Gemini Notebook (`gemini-notebook`)**: no variable to enter. Run `uvx --from notebooklm-mcp-cli==0.16.10 nlm login` once per machine to sign in to your Google account in Chrome and store session credentials in your OS keystore (verify with `uvx --from notebooklm-mcp-cli==0.16.10 nlm login --check`).
+   - **Gemini Notebook (`gemini-notebook`)**: no variable to enter. Run `pixi run --frozen --manifest-path ~/.gemini/config/plugins/mimir-agent-kit/pixi.toml -x uvx --from notebooklm-mcp-cli==0.16.10 nlm login` once per machine to sign in to your Google account in Chrome and store session credentials in your OS keystore (verify with `... nlm login --check`).
 4. Toggle **Mimir Agent Kit** **Enabled**. Verify active tools under **Additional Options (`...`) > MCP Servers**.
 
 ---
@@ -202,6 +205,7 @@ Because `~/.gemini/config/plugins/mimir-agent-kit` is a symlink to `~/developmen
 
 ```bash
 git -C ~/development/mimir-agent-kit pull --ff-only origin main
+pixi install --locked --manifest-path ~/development/mimir-agent-kit/pixi.toml
 ```
 
 Edits to existing `SKILL.md` and `rules/AGENTS.md` files take effect immediately, **whereas already-running `stdio` MCP child processes** (such as `mimir-agent-kit_github`, which `exec`s into the Go `github-mcp-server` binary at spawn) **persist in memory across `git pull`** with their startup flags, environment variables (`GITHUB_FEATURES`, `GITHUB_EXCLUDE_TOOLS`), and cached tool schemas (`~/.gemini/antigravity/mcp/mimir-agent-kit_github/*.json`). After any update that modifies `mcp_config.json` or `scripts/github_mcp_launcher.py`, reload `mimir-agent-kit_github`:
@@ -209,11 +213,13 @@ Edits to existing `SKILL.md` and `rules/AGENTS.md` files take effect immediately
 - **Antigravity Desktop App** (inside any agent session or integrated terminal where `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` are set): hot-reload live without restarting the app:
 
   ```bash
-  uv run --isolated --no-project --python '>=3.15' python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
+  pixi run --frozen --manifest-path ~/.gemini/config/plugins/mimir-agent-kit/pixi.toml -x python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
   ```
 
   This calls `RefreshMcpServers` on the loopback Language Server (`--server-name mimir-agent-kit_github` by default), verifies `MCP_SERVER_STATUS_READY` with `mcp_apps_disable_form_deferral` active (`toolCount=90`: `89` model-visible tools + app-only `ui_get`), and regenerates `~/.gemini/antigravity/mcp/mimir-agent-kit_github/*.json`.
+
 - **Antigravity IDE (`antigravity-ide` / `agy --hub` windows)**: each open IDE window runs an isolated `agy --hub` Language Server instance, so run **Developer: Reload Window** from the Command Palette (or click **Restart** on `mimir-agent-kit_github` under **Additional Options (`...`) > MCP Servers**) in each open IDE window.
+
 - **Full App Restart**: required only if `plugin.json` metadata or newly added skill directory names changed.
 
 ### Local CI & Validation Gate
@@ -224,20 +230,21 @@ Before committing any change on a feature branch (`<type>/<issue-number>-<slug>`
 # 1. Validate strict Antigravity plugin schema, hooks, MCP variables & 24 KB skill body limits
 agy plugin validate .
 
-# 2. Run the 5-stage local CI gate (uv lock, prek, deptry, pip-audit, pytest) + skill Markdown linting
+# 2. Run the 7-stage local CI gate (pixi install --locked, prek, taplo, deptry, pip-audit, workflow-audit, pytest) + skill Markdown linting
 ./scripts/ci/run_local_ci.sh
-uv run rumdl check --no-exclude skills/github-flow-lifecycle skills/github-ops rules/AGENTS.md README.md
+pixi run rumdl check --no-exclude skills/github-flow-lifecycle skills/github-ops rules/AGENTS.md README.md
 
-# Equivalent individual checks run by prek & CI:
-uv sync --locked
-uv run ruff check .
-uv run ruff format --check .
-uv run basedpyright
-uv run ty check
-uv run deptry .
-uv run pip-audit
-uv run rumdl check .
-uv run pytest -v
+# Equivalent individual checks run by prek, pixi tasks & CI:
+pixi install --locked
+pixi run check
+pixi run lint
+pixi run format-check
+pixi run toml-check
+pixi run typecheck
+pixi run audit
+pixi run workflow-audit
+pixi run markdown-check
+pixi run test -v
 ```
 
 ---

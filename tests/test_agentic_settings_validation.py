@@ -37,10 +37,13 @@ from scripts.validation.skills_validator import (
 )
 from scripts.validation.supply_chain_validator import (
     strip_jsonc_comments,
+    validate_composite_action_file,
     validate_no_dependabot_config,
+    validate_pixi_min_only_bounds,
     validate_pre_commit_file,
     validate_pyproject_min_only_bounds,
     validate_renovate_file,
+    validate_single_lockfile_policy,
     validate_supply_chain,
     validate_workflow_file,
 )
@@ -2466,3 +2469,192 @@ def test_renovate_isolates_github_mcp_server_behind_dashboard_approval() -> None
     assert gms_rules[0].get("groupName") == "github-mcp-server"
     assert gms_rules[0].get("groupSlug") == "github-mcp-server"
     assert gms_rules[0].get("dependencyDashboardApproval") is True
+
+
+def test_mcp009_unwraps_pixi_run_and_pixi_exec_launchers(tmp_path: Path) -> None:
+    """MCP009 unwraps `pixi run --frozen --manifest-path ... -x` and `pixi exec` to enforce exact pins."""
+    d1, d2, d3, d4 = "1" * 64, "2" * 64, "3" * 64, "4" * 64
+    launcher = tmp_path / "scripts" / "github_mcp_launcher.py"
+    launcher.parent.mkdir()
+    launcher.write_text(
+        f"GITHUB_MCP_SERVER_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS_VERSION = '2.3.0'\nPLATFORM_ARCHIVE_SPECS = {{\n    ('Linux', 'x86_64'): ('a.tar.gz', '{d1}'),\n    ('Linux', 'aarch64'): ('b.tar.gz', '{d2}'),\n    ('Darwin', 'arm64'): ('c.tar.gz', '{d3}'),\n    ('Darwin', 'x86_64'): ('d.tar.gz', '{d4}'),\n}}\n",
+        encoding="utf-8",
+    )
+    config_file = tmp_path / "mcp_config.json"
+    config_file.write_text(
+        json.dumps({
+            "mcpServers": {
+                "pixi_github_ok": {
+                    "command": "pixi",
+                    "args": [
+                        "run",
+                        "--frozen",
+                        "--manifest-path",
+                        "${PLUGIN_ROOT}/pixi.toml",
+                        "-x",
+                        "python",
+                        "${PLUGIN_ROOT}/scripts/github_mcp_launcher.py",
+                    ],
+                },
+                "pixi_uvx_ok": {
+                    "command": "pixi",
+                    "args": [
+                        "run",
+                        "--frozen",
+                        "-m",
+                        "${PLUGIN_ROOT}/pixi.toml",
+                        "-x",
+                        "uvx",
+                        "--from",
+                        "notebooklm-mcp-cli==0.16.10",
+                        "notebooklm-mcp",
+                    ],
+                },
+                "pixi_npx_ok": {
+                    "command": "pixi",
+                    "args": [
+                        "run",
+                        "--frozen",
+                        "-x",
+                        "npx",
+                        "-y",
+                        "@cyanheads/pubmed-mcp-server@2.12.4",
+                    ],
+                },
+                "pixi_exec_ok": {
+                    "command": "pixi",
+                    "args": ["exec", "--spec=mcp-arxiv==0.1.0", "mcp-arxiv"],
+                },
+                "pixi_uvx_bad": {
+                    "command": "pixi",
+                    "args": [
+                        "run",
+                        "--frozen",
+                        "--manifest-path",
+                        "${PLUGIN_ROOT}/pixi.toml",
+                        "-x",
+                        "uvx",
+                        "mcp-arxiv",
+                    ],
+                },
+                "pixi_npx_bad": {
+                    "command": "pixi",
+                    "args": [
+                        "run",
+                        "--frozen",
+                        "-x",
+                        "npx",
+                        "-y",
+                        "@cyanheads/pubmed-mcp-server@latest",
+                    ],
+                },
+                "pixi_exec_bad": {
+                    "command": "pixi",
+                    "args": ["exec", "-s", "mcp-arxiv>=0.1.0", "mcp-arxiv"],
+                },
+            }
+        }),
+        encoding="utf-8",
+    )
+    report = ValidationReport()
+    validate_mcp_config_file(config_file, report)
+    flagged = {
+        i.message.split("'")[1] for i in report.issues if i.code == ErrorCode.MCP009
+    }
+    assert flagged == {"pixi_uvx_bad", "pixi_npx_bad", "pixi_exec_bad"}
+
+
+def test_sup001_and_sup004_pixi_composite_actions_bounds_and_single_lockfile(
+    tmp_path: Path,
+) -> None:
+    """SUP001/SUP004 validate composite actions, pixi.toml bounds, Renovate pixi manager, and single lockfile."""
+    action_dir = tmp_path / ".github" / "actions" / "setup-pixi"
+    action_dir.mkdir(parents=True)
+    action_file = action_dir / "action.yml"
+    action_file.write_text(
+        "name: Setup Pixi\nruns:\n  using: composite\n  steps:\n    - uses: prefix-dev/setup-pixi@v0.11.3\n",
+        encoding="utf-8",
+    )
+    rep_action_bad = ValidationReport()
+    validate_composite_action_file(action_file, rep_action_bad)
+    assert any(i.code == ErrorCode.SUP001 for i in rep_action_bad.issues)
+
+    sha = "9936258fee697aff89b3fed6ca1f80a382ef694e"
+    action_file.write_text(
+        f"name: Setup Pixi\nruns:\n  using: composite\n  steps:\n    - uses: prefix-dev/setup-pixi@{sha} # v0.11.3\n",
+        encoding="utf-8",
+    )
+    rep_action_ok = ValidationReport()
+    validate_composite_action_file(action_file, rep_action_ok)
+    assert rep_action_ok.is_clean
+
+    pixi_file = tmp_path / "pixi.toml"
+    pixi_file.write_text(
+        '[workspace]\nname = "demo"\nchannels = ["conda-forge"]\nplatforms = ["osx-arm64"]\n\n[dependencies]\npython = ">=3.15,<3.16"\ntaplo = "==0.10.0"\n\n[pypi-dependencies]\ndemo = { path = ".", editable = true }\n\n[feature.dev.pypi-dependencies]\nruff = ">=0.17.6,<0.18"\n',
+        encoding="utf-8",
+    )
+    rep_pixi_bad = ValidationReport()
+    validate_pixi_min_only_bounds(pixi_file, rep_pixi_bad)
+    assert len([i for i in rep_pixi_bad.issues if i.code == ErrorCode.SUP004]) == 2
+
+    pixi_file.write_text(
+        '[workspace]\nname = "demo"\nchannels = ["conda-forge"]\nplatforms = ["osx-arm64"]\n\n[dependencies]\npython = ">=3.15,<3.16"\ntaplo = ">=0.10.0"\n\n[pypi-dependencies]\ndemo = { path = ".", editable = true }\n\n[feature.dev.pypi-dependencies]\nruff = ">=0.17.6"\n',
+        encoding="utf-8",
+    )
+    rep_pixi_ok = ValidationReport()
+    validate_pixi_min_only_bounds(pixi_file, rep_pixi_ok)
+    assert rep_pixi_ok.is_clean
+
+    # When pixi.toml exists, renovate.jsonc must enable `"pixi": {"enabled": true}` and uv.lock must be absent.
+    renovate_file = tmp_path / "renovate.jsonc"
+    renovate_file.write_text(
+        json.dumps({
+            "extends": [
+                "config:best-practices",
+                "helpers:pinGitHubActionDigestsToSemver",
+            ],
+            "pre-commit": {"enabled": True},
+        }),
+        encoding="utf-8",
+    )
+    (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    rep_sup_bad = ValidationReport()
+    validate_supply_chain(tmp_path, rep_sup_bad)
+    sup_msgs = [i.message for i in rep_sup_bad.issues if i.code == ErrorCode.SUP004]
+    assert any("'pixi' manager" in m for m in sup_msgs)
+    assert any("uv.lock" in m for m in sup_msgs)
+
+    (tmp_path / "uv.lock").unlink()
+    renovate_file.write_text(
+        json.dumps({
+            "extends": [
+                "config:best-practices",
+                "helpers:pinGitHubActionDigestsToSemver",
+            ],
+            "pixi": {"enabled": True},
+            "pre-commit": {"enabled": True},
+        }),
+        encoding="utf-8",
+    )
+    rep_lock_ok = ValidationReport()
+    validate_single_lockfile_policy(tmp_path, rep_lock_ok)
+    validate_supply_chain(tmp_path, rep_lock_ok)
+    assert rep_lock_ok.is_clean
+
+
+def test_prm003_flags_uv_commands_in_pixi_repository(tmp_path: Path) -> None:
+    """PRM003 flags prescribing `uv run`/`uv sync` in `rules/AGENTS.md` when `pixi.toml` is present."""
+    (tmp_path / "pixi.toml").write_text(
+        '[workspace]\nname = "demo"\n', encoding="utf-8"
+    )
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "AGENTS.md").write_text(
+        "# Rules\n1. NEVER run uv sync in this Pixi repo.\n2. Ported from uv to pixi.\n3. Always execute tests with `uv run pytest`.\n",
+        encoding="utf-8",
+    )
+    report = ValidationReport()
+    validate_prompts(tmp_path, report)
+    prm003 = [i for i in report.issues if i.code == ErrorCode.PRM003]
+    assert len(prm003) == 1
+    assert prm003[0].line == 4

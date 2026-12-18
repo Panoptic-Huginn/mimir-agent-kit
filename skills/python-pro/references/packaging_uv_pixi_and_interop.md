@@ -153,6 +153,7 @@ All new interactive data exploration, parameter sweeps, diagnostics, and reports
 ### Legacy `.ipynb` Migration & Skill Handoff
 
 - **Legacy Boundary**: Restrict `/jupyter-pro` strictly to maintaining preexisting `.ipynb` artifacts or mandatory hosted Google Colab notebooks.
+
 - **Migration Command**: Convert legacy notebooks to reactive Marimo Python files cleanly with:
 
   ```bash

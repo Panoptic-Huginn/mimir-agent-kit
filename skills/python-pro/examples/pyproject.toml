@@ -113,7 +113,7 @@ lines-after-imports = 2
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["print"]
-"tests/**" = ["assert", "no-self-use", "magic-value-comparison"]
+"tests/**" = ["assert", "unused-self", "magic-value-comparison"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

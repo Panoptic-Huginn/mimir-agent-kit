@@ -1,14 +1,21 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  // Renovate configuration for mimir-agent-kit.
+  // Mend Renovate Community Edition configuration for mimir-agent-kit.
   // Maintains immutable 40-char commit SHA pins on GitHub Actions and pre-commit
   // hooks, SHA-256 digests on MCP container images, exact versions on MCP PyPI/npm
-  // runners, and weekly uv lockfile upgrades.
-  // The Dependency Dashboard is inherited from `config:best-practices`
-  // (-> `config:recommended` -> `:dependencyDashboard`). Do NOT set
-  // `dependencyDashboard` explicitly: the hosted Renovate app requires a boolean
-  // while newer Renovate CLIs migrate it to an object, so any explicit value
-  // breaks one of them (see #23).
+  // runners, and >= lower-bound updates across pyproject.toml and pixi.toml with a
+  // 7-day supply-chain cooldown matching pixi.toml's exclude-newer policy.
+  //
+  // Notes:
+  // 1. Hosted Mend Renovate Community Edition does not permit running `pixi lock`
+  //    (`allowedUnsafeExecutions`), so `pyproject.toml` and `pixi.toml` use `>=`
+  //    lower bounds (`rangeStrategy: "auto"`) while `.github/workflows/pixi-update.yml`
+  //    refreshes `pixi.lock` weekly in CI.
+  // 2. The Dependency Dashboard is inherited from `config:best-practices`
+  //    (-> `config:recommended` -> `:dependencyDashboard`). Do NOT set
+  //    `dependencyDashboard` explicitly: the hosted Renovate app requires a boolean
+  //    while newer Renovate CLIs migrate it to an object, so any explicit value
+  //    breaks one of them (see #23).
   "description": "Renovate configuration for mimir-agent-kit",
   "extends": [
     "config:best-practices",
@@ -18,19 +25,15 @@
   "schedule": [
     "before 6am on monday"
   ],
-  "minimumReleaseAge": "3 days",
+  "minimumReleaseAge": "7 days",
   "labels": [
     "dependencies"
   ],
-  "rangeStrategy": "bump",
-  "pre-commit": {
+  "pixi": {
     "enabled": true
   },
-  "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": [
-      "before 6am on monday"
-    ]
+  "pre-commit": {
+    "enabled": true
   },
   "customManagers": [
     {
@@ -59,7 +62,7 @@
     },
     {
       "customType": "regex",
-      "description": "Track exact-pinned PyPI packages for uv/uvx MCP servers in mcp_config.json",
+      "description": "Track exact-pinned PyPI packages for Pixi-routed uv/uvx MCP servers in mcp_config.json",
       "managerFilePatterns": [
         "/^mcp_config\\.json$/"
       ],
@@ -70,7 +73,7 @@
     },
     {
       "customType": "regex",
-      "description": "Track exact-pinned npm packages for npx MCP servers in mcp_config.json",
+      "description": "Track exact-pinned npm packages for Pixi-routed npx MCP servers in mcp_config.json",
       "managerFilePatterns": [
         "/^mcp_config\\.json$/"
       ],
@@ -86,7 +89,7 @@
         "/^\\.github/workflows/.*\\.ya?ml$/"
       ],
       "matchStrings": [
-        "(?:\\bos:\\s*|\\s-\\s+)['\"]?(?<depName>ubuntu)-(?<currentValue>[0-9]+\\.[0-9]+)['\"]?"
+        "(?:\\bos:\\s*|\\s-\\s+)['\"]?(?<depName>ubuntu)-(?<currentValue>[0-9]+\\.[0-9]+)(?:-arm)?['\"]?"
       ],
       "datasourceTemplate": "github-runners",
       "versioningTemplate": "pep440"
@@ -94,17 +97,48 @@
   ],
   "packageRules": [
     {
-      "description": "Allow Python 3.15.x (< 3.16) across supported minimum floor and runtime",
+      "description": "Keep Python and libpython on 3.15.x (>=3.15, <3.16) across GitHub Actions, pyproject.toml, and pixi.toml",
       "matchManagers": [
         "github-actions",
-        "pep621"
+        "pep621",
+        "pixi"
       ],
       "matchPackageNames": [
         "actions/python-versions",
+        "libpython",
         "python"
       ],
       "allowedVersions": ">=3.15 <3.16",
       "rangeStrategy": "auto"
+    },
+    {
+      "description": "Cap PyPI taplo at <=0.9.3 in pyproject.toml (upstream PyPI stopped at 0.9.3 while conda-forge ships 0.10.0)",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "taplo"
+      ],
+      "allowedVersions": "<=0.9.3"
+    },
+    {
+      "description": "Cap pyyaml at <=6.0.3 across PEP 621 and Pixi until conda-forge publishes 6.0.4",
+      "matchManagers": [
+        "pep621",
+        "pixi"
+      ],
+      "matchPackageNames": [
+        "pyyaml"
+      ],
+      "allowedVersions": "<=6.0.3"
+    },
+    {
+      "description": "Enforce a 7-day minimum release age cooldown across PEP 621 and Pixi dependencies",
+      "matchManagers": [
+        "pep621",
+        "pixi"
+      ],
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "Use PEP 440 versioning for GitHub Actions Ubuntu runners and group updates with github-actions",
@@ -116,26 +150,29 @@
       ],
       "versioning": "pep440",
       "groupName": "github-actions",
-      "groupSlug": "github-actions"
+      "groupSlug": "github-actions",
+      "minimumReleaseAge": "7 days"
     },
     {
-      "description": "Group all GitHub Actions SHA updates into a single weekly pull request",
+      "description": "Group all GitHub Actions SHA updates into a single weekly pull request with a 7-day cooldown",
       "matchManagers": [
         "github-actions"
       ],
       "groupName": "github-actions",
-      "groupSlug": "github-actions"
+      "groupSlug": "github-actions",
+      "minimumReleaseAge": "7 days"
     },
     {
-      "description": "Group all pre-commit hook SHA updates into a single weekly pull request",
+      "description": "Group all pre-commit hook SHA updates into a single weekly pull request with a 7-day cooldown",
       "matchManagers": [
         "pre-commit"
       ],
       "groupName": "pre-commit hooks",
-      "groupSlug": "pre-commit-hooks"
+      "groupSlug": "pre-commit-hooks",
+      "minimumReleaseAge": "7 days"
     },
     {
-      "description": "Group MCP server runtime updates in mcp_config.json into a single weekly pull request",
+      "description": "Group MCP server runtime updates in mcp_config.json into a single weekly pull request with a 7-day cooldown",
       "matchManagers": [
         "custom.regex"
       ],
@@ -143,7 +180,8 @@
         "mcp_config.json"
       ],
       "groupName": "mcp server dependencies",
-      "groupSlug": "mcp-servers"
+      "groupSlug": "mcp-servers",
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "Isolate github-mcp-server binary updates behind Dependency Dashboard approval so per-platform SHA-256 digests and tool manifests are synced together",
@@ -155,16 +193,17 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Group uv / PEP 621 minor and patch dependency updates into a single weekly pull request",
+      "description": "Group Pixi and PEP 621 minor and patch dependency updates into a single weekly pull request",
       "matchManagers": [
-        "pep621"
+        "pep621",
+        "pixi"
       ],
       "matchUpdateTypes": [
         "minor",
         "patch"
       ],
-      "groupName": "uv python dependencies",
-      "groupSlug": "uv-dependencies"
+      "groupName": "pixi and python dependencies",
+      "groupSlug": "pixi-python-dependencies"
     }
   ]
 }

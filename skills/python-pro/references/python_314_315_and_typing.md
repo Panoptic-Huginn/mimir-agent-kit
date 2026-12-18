@@ -270,8 +270,11 @@ def roundtrip_payload(raw: bytes) -> bytes:
    ```
 
 3. **`@override` (PEP 698)**: Decorate subclass method overrides with `from typing import override` (`reportImplicitOverride` / safe refactoring).
+
 4. **Domain Modeling vs. I/O Boundaries**:
    - **Internal domain state**: `@dataclass(slots=True, frozen=True, kw_only=True)` (low overhead, immutable, hashable).
    - **External boundaries** (JSON, CLI, HTTP, MCP, YAML configs): `pydantic` (`>=2.14`) `BaseModel` or `msgspec.Struct`.
+
 5. **Timezone & Paths**: Always use `datetime.datetime.now(datetime.UTC)` (never naive `utcnow()` / `now()`) and `pathlib.Path` (never `os.path` string manipulation).
+
 6. **Structured Concurrency**: Coordinate concurrent async tasks with `async with asyncio.TaskGroup()` and `asyncio.timeout(...)` rather than fire-and-forget `asyncio.gather` / dangling `create_task`.

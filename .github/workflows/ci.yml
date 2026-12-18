@@ -21,12 +21,16 @@ jobs:
     name: Validate & Test (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: linux
             os: ubuntu-26.04
+          - platform: linux-arm64
+            os: ubuntu-26.04-arm
           - platform: macos
             os: macos-latest
 
@@ -36,42 +40,41 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up uv and Python 3.15
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: '3.15'
-          enable-cache: true
-          cache-dependency-glob: 'uv.lock'
+      - name: Setup Pixi
+        uses: ./.github/actions/setup-pixi # zizmor: ignore[self-repository]
 
-      - name: Check lockfile freshness
-        run: uv lock --check
-
-      - name: Sync dependencies
-        run: uv sync --locked --all-extras --dev
+      - name: Enforce single-lockfile policy and TOML formatting
+        run: |
+          if [[ -f uv.lock ]]; then
+            echo "ERROR: Legacy uv.lock detected; single-lockfile pixi.lock policy is enforced." >&2
+            exit 1
+          fi
+          pixi run taplo fmt --check pyproject.toml pixi.toml
 
       - name: Lint and security-audit GitHub Actions workflows
         run: |
-          uv run actionlint
-          uv run zizmor --strict-collection --min-severity=low .github/workflows/
+          pixi run actionlint
+          pixi run zizmor --strict-collection --min-severity=low .github/
 
       - name: Cache prek environments
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/prek
-          key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          key: prek-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml') }}
           restore-keys: |
+            prek-${{ runner.os }}-${{ runner.arch }}-
             prek-${{ runner.os }}-
 
       - name: Run pre-commit hooks via prek
         env:
           SKIP: no-commit-to-branch
-        run: uv run prek run --all-files --show-diff-on-failure
+        run: pixi run prek run --all-files --show-diff-on-failure
 
       - name: Audit dependency hygiene (deptry)
-        run: uv run deptry .
+        run: pixi run deptry .
 
       - name: Scan dependencies for CVEs (pip-audit)
-        run: uv run pip-audit
+        run: pixi run pip-audit
 
       - name: Run pytest suite
-        run: uv run pytest -v
+        run: pixi run pytest -v

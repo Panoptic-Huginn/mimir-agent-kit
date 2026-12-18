@@ -60,7 +60,7 @@ ban-relative-imports = "all"
 "__future__.annotations".msg = "Use native PEP 649/749 annotations (Python 3.14+); remove 'from __future__ import annotations'."
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["assert", "no-self-use", "magic-value-comparison"]
+"tests/**" = ["assert", "unused-self", "magic-value-comparison"]
 ```
 
 ## 2. Fast Pre-Commit Orchestration with **`prek`**

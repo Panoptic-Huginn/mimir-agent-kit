@@ -107,6 +107,40 @@ NPX_VALUE_FLAGS = frozenset({
     "--registry",
 })
 
+PIXI_RUN_VALUE_FLAGS = frozenset({
+    "-e",
+    "--environment",
+    "-p",
+    "--platform",
+    "--config-file",
+    "--auth-file",
+    "--concurrent-downloads",
+    "--concurrent-solves",
+    "--pinning-strategy",
+    "--pypi-keyring-provider",
+    "--tls-root-certs",
+    "--color",
+    "-m",
+    "--manifest-path",
+    "-w",
+    "--workspace",
+    "-s",
+    "--script",
+})
+
+PIXI_EXEC_VALUE_FLAGS = frozenset({
+    "-c",
+    "--channel",
+    "-p",
+    "--platform",
+    "--config-file",
+    "--auth-file",
+    "--concurrent-downloads",
+    "--concurrent-solves",
+    "--tls-root-certs",
+    "--color",
+})
+
 
 def _validate_docker_pinning(
     server_name: str,
@@ -350,9 +384,148 @@ def _shell_wrapper_launches(script: str) -> list[tuple[str, list[str]]]:
             words[0] == "exec" or SHELL_ASSIGNMENT_PATTERN.match(words[0])
         ):
             words.pop(0)
-        if words and Path(words[0]).name in {"docker", "uv", "uvx", "npx"}:
+        if words and Path(words[0]).name in {"docker", "uv", "uvx", "npx", "pixi"}:
             launches.append((Path(words[0]).name, words[1:]))
     return launches
+
+
+def _unwrap_pixi_run_target(args: list[str]) -> tuple[str, list[str]] | None:
+    """Extract the inner ``(launcher_basename, args)`` executed by ``pixi run``.
+
+    Args:
+        args: Arguments following ``pixi run``.
+
+    Returns:
+        Tuple of ``(inner_command_basename, remaining_args)``, or ``None`` if absent.
+    """
+    idx = 0
+    while idx < len(args):
+        arg_val = args[idx]
+        if arg_val == "--":
+            idx += 1
+            break
+        if arg_val in PIXI_RUN_VALUE_FLAGS:
+            idx += 2
+            continue
+        if arg_val.startswith("-"):
+            idx += 1
+            continue
+        break
+
+    if idx >= len(args):
+        return None
+    return (Path(args[idx]).name, args[idx + 1 :])
+
+
+def _validate_pixi_exec_pinning(
+    server_name: str,
+    args: list[str],
+    report: ValidationReport,
+    path: Path,
+) -> None:
+    """Verify ``pixi exec`` MCP servers use exact ``==X.Y.Z`` package version pins.
+
+    Args:
+        server_name: Name of the MCP server.
+        args: Arguments following ``pixi exec``.
+        report: Aggregating ValidationReport.
+        path: Path to mcp_config.json.
+    """
+    explicit_specs: list[str] = []
+    first_positional: str | None = None
+    idx = 0
+    while idx < len(args):
+        arg_val = args[idx]
+        if arg_val == "--":
+            if first_positional is None and idx + 1 < len(args):
+                first_positional = args[idx + 1]
+            break
+        if arg_val in {"-s", "--spec"}:
+            if idx + 1 < len(args):
+                explicit_specs.append(args[idx + 1])
+            idx += 2
+            continue
+        if arg_val.startswith("--spec="):
+            explicit_specs.append(arg_val.split("=", 1)[1])
+            idx += 1
+            continue
+        if arg_val in PIXI_EXEC_VALUE_FLAGS:
+            idx += 2
+            continue
+        if arg_val.startswith("-"):
+            idx += 1
+            continue
+        if first_positional is None:
+            first_positional = arg_val
+        idx += 1
+
+    targets = explicit_specs or (
+        [first_positional]
+        if first_positional is not None and _is_unpinned_tool_spec(first_positional)
+        else ([first_positional] if first_positional is not None else [])
+    )
+    for spec_val in targets:
+        if (
+            not spec_val
+            or "/" in spec_val
+            or "$" in spec_val
+            or PYPI_EXACT_PIN_PATTERN.match(spec_val)
+        ):
+            if not spec_val:
+                report.add(
+                    code=ErrorCode.MCP009,
+                    message=(
+                        f"MCP server '{server_name}' passes empty package spec to pixi exec. Exact '==X.Y.Z' version pinning is required."
+                    ),
+                    severity=Severity.ERROR,
+                    path=path,
+                    suggestion="Pin the pixi exec package version explicitly as 'package==X.Y.Z'.",
+                )
+            continue
+        report.add(
+            code=ErrorCode.MCP009,
+            message=(
+                f"MCP server '{server_name}' passes unpinned package spec '{spec_val}' to pixi exec. Exact '==X.Y.Z' version pinning is required."
+            ),
+            severity=Severity.ERROR,
+            path=path,
+            suggestion=f"Pin the pixi exec package version explicitly as '{spec_val}==X.Y.Z'.",
+        )
+
+
+def _dispatch_pixi_pinning(
+    server_name: str,
+    args: list[str],
+    report: ValidationReport,
+    path: Path,
+) -> tuple[str, list[str]] | None:
+    """Validate or unwrap a ``pixi`` MCP server launcher invocation.
+
+    Args:
+        server_name: Name of the MCP server.
+        args: Argument list passed to ``pixi``.
+        report: Aggregating ValidationReport.
+        path: Path to mcp_config.json.
+
+    Returns:
+        Unwrapped ``(inner_launcher, inner_args)`` for ``pixi run``, or ``None``.
+    """
+    idx = 0
+    while idx < len(args):
+        arg_val = args[idx]
+        if arg_val in PIXI_RUN_VALUE_FLAGS:
+            idx += 2
+            continue
+        if arg_val.startswith("-"):
+            idx += 1
+            continue
+        if arg_val == "run":
+            return _unwrap_pixi_run_target(args[idx + 1 :])
+        if arg_val == "exec":
+            _validate_pixi_exec_pinning(server_name, args[idx + 1 :], report, path)
+            return None
+        return None
+    return None
 
 
 def _validate_native_binary_launcher_pinning(
@@ -483,7 +656,15 @@ def validate_mcp_server_pinning(
     ):
         launches = _shell_wrapper_launches(raw_args[1])
 
-    for launcher, launcher_args in launches:
+    for raw_launcher, raw_launcher_args in launches:
+        launcher = raw_launcher
+        launcher_args = raw_launcher_args
+        if launcher == "pixi":
+            unwrapped = _dispatch_pixi_pinning(server_name, launcher_args, report, path)
+            if unwrapped is None:
+                continue
+            launcher, launcher_args = unwrapped
+
         if launcher == "docker":
             _validate_docker_pinning(server_name, launcher_args, report, path)
         elif launcher in {"uv", "uvx"}:
