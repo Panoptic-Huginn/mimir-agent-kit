@@ -101,8 +101,23 @@ def test_plugin_manifest_and_workspace_discovery_configs() -> None:
     rules_cfg = json.loads(
         (REPO_ROOT / ".agents" / "rules.json").read_text(encoding="utf-8")
     )
+    agents_cfg = json.loads(
+        (REPO_ROOT / ".agents" / "agents.json").read_text(encoding="utf-8")
+    )
     assert skills_cfg == {"entries": [{"path": "skills"}]}
     assert rules_cfg == {"entries": [{"path": "rules"}]}
+    assert agents_cfg == {"entries": [{"path": "agents"}]}
+
+    spark_rule_path = REPO_ROOT / "rules" / "spark-safety.md"
+    assert spark_rule_path.is_file(), "Missing rules/spark-safety.md"
+    spark_rule_raw = spark_rule_path.read_text(encoding="utf-8")
+    assert len(spark_rule_raw.encode("utf-8")) <= 3_000
+    spark_rule_fm, spark_rule_body = _split_frontmatter(spark_rule_raw)
+    assert spark_rule_fm.get("trigger") == "glob"
+    spark_rule_globs = spark_rule_fm.get("globs")
+    assert isinstance(spark_rule_globs, str)
+    assert bool(spark_rule_globs.strip())
+    assert spark_rule_body.startswith("# ")
 
 
 def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
@@ -131,6 +146,46 @@ def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
             )
 
 
+def test_custom_plugin_subagents_valid_and_abstract_model_tier() -> None:
+    """Validate custom plugin subagents in `agents/*.md` use abstract model tiers and read-only tools."""
+    agents_dir = REPO_ROOT / "agents"
+    assert agents_dir.is_dir(), "Missing agents/ directory"
+
+    allowed_abstract_models = {"inherit", "pro", "flash", "flash_lite"}
+    mutating_tools = {"write_file", "edit_file", "delete_file"}
+    discovered = sorted(agents_dir.glob("*.md"))
+    assert {p.name for p in discovered} >= {"spark-proof-verifier.md"}
+
+    for agent_file in discovered:
+        frontmatter, body = _split_frontmatter(agent_file.read_text(encoding="utf-8"))
+        assert frontmatter.get("name") == agent_file.stem
+        description = str(frontmatter.get("description", "")).strip()
+        assert len(description) >= 20
+        assert frontmatter.get("model") in allowed_abstract_models, (
+            f"{agent_file.name} must declare an abstract model tier in {sorted(allowed_abstract_models)}"
+        )
+        body_bytes = len(body.encode("utf-8"))
+        assert body_bytes < MAX_PLUGIN_SKILL_BODY_BYTES, (
+            f"agents/{agent_file.name} body is {body_bytes} bytes (>= {MAX_PLUGIN_SKILL_BODY_BYTES})"
+        )
+        assert body.startswith("# ")
+
+    verifier_fm, _ = _split_frontmatter(
+        (agents_dir / "spark-proof-verifier.md").read_text(encoding="utf-8")
+    )
+    assert verifier_fm.get("name") == "spark-proof-verifier"
+    assert verifier_fm.get("subagent") is True
+    assert verifier_fm.get("mainAgent") is False
+    assert verifier_fm.get("model") in allowed_abstract_models
+    assert verifier_fm.get("commandExecutionPolicy") == "sandbox"
+    assert verifier_fm.get("inheritMcp") is False
+    assert verifier_fm.get("inheritCustomizations") is True
+    verifier_tools = verifier_fm.get("tools")
+    assert isinstance(verifier_tools, list)
+    assert verifier_tools == ["read_file", "run_command", "search_web", "send_message"]
+    assert set(verifier_tools).isdisjoint(mutating_tools)
+
+
 def test_bundled_executable_scripts() -> None:
     """Validate executable permissions on bundled Python scripts."""
     for script_path in (
@@ -138,6 +193,7 @@ def test_bundled_executable_scripts() -> None:
         REPO_ROOT / "scripts" / "github_mcp_launcher.py",
         REPO_ROOT / "scripts" / "nasa_ads_mcp_server.py",
         REPO_ROOT / "scripts" / "ci" / "snapshot_mcp_tools.py",
+        REPO_ROOT / "skills" / "ada-spark-pro" / "scripts" / "audit_spark_proofs.py",
     ):
         assert script_path.is_file()
         assert os.access(script_path, os.X_OK), f"{script_path} must be executable (+x)"

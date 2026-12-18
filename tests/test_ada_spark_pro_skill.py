@@ -1,0 +1,732 @@
+"""Integration, standards-citation, and proof-audit tests for the ada-spark-pro suite."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scripts.validation.codes import ErrorCode
+from tests.e2e.conftest import oracle_validate_rule
+from tests.test_plugin_integrity import MAX_PLUGIN_SKILL_BODY_BYTES, REPO_ROOT
+
+
+ADA_SPARK_PRO_DIR = REPO_ROOT / "skills" / "ada-spark-pro"
+SKILL_MD_PATH = ADA_SPARK_PRO_DIR / "SKILL.md"
+REFERENCES_DIR = ADA_SPARK_PRO_DIR / "references"
+EXAMPLES_DIR = ADA_SPARK_PRO_DIR / "examples"
+SCRIPTS_DIR = ADA_SPARK_PRO_DIR / "scripts"
+AUDIT_SCRIPT_PATH = SCRIPTS_DIR / "audit_spark_proofs.py"
+VERIFY_SCRIPT_PATH = SCRIPTS_DIR / "verify_spark_ada.sh"
+SPARK_SAFETY_RULE_PATH = REPO_ROOT / "rules" / "spark-safety.md"
+SPARK_VERIFIER_AGENT_PATH = REPO_ROOT / "agents" / "spark-proof-verifier.md"
+
+MAX_SKILL_DESCRIPTION_CHARS = 380
+MAX_SKILL_STRIPPED_BODY_BYTES = 18_500
+MAX_REFERENCE_LINES = 600
+MAX_REFERENCE_BYTES = 36_000
+MAX_SPARK_RULE_BYTES = 3_000
+EM_DASH_CHAR = "\u2014"
+
+EXPECTED_REFERENCE_SHARDS = {
+    "standards-and-ada2022-subset.md",
+    "contracts-ghost-and-proofs.md",
+    "concurrency-mmio-and-c-abi.md",
+    "toolchain-alire-and-ci.md",
+}
+
+LEGACY_REMOVED_PATHS = (
+    REFERENCES_DIR / "canonical_patterns.md",
+    REFERENCES_DIR / "toolchain_and_switches.md",
+    EXAMPLES_DIR / "spark_project.gpr",
+)
+
+EXPECTED_EXAMPLE_FILES = (
+    EXAMPLES_DIR / "alire.toml",
+    EXAMPLES_DIR / "halos_spark_safety.gpr",
+    EXAMPLES_DIR / "gnat.adc",
+    EXAMPLES_DIR / "src" / "halos_safety_gate.ads",
+    EXAMPLES_DIR / "src" / "halos_safety_gate.adb",
+    EXAMPLES_DIR / "src" / "fsi_watchdog_mmio.ads",
+    EXAMPLES_DIR / "src" / "fsi_watchdog_mmio.adb",
+)
+
+REQUIRED_NORMATIVE_URL_SUBSTRINGS = (
+    "http://www.ada-auth.org/standards/ada22.html",
+    "22rm_w_amd1",
+    "22aarm_w_amd1",
+    "http://www.ada-auth.org/standards/overview22.html",
+    "https://docs.adacore.com/spark2014-docs/html/lrm/",
+    "https://docs.adacore.com/spark2014-docs/html/ug/",
+)
+
+FORBIDDEN_HTTPS_ACAA_PREFIXES = (
+    "https://" + "www.ada-auth.org",
+    "https://" + "ada-auth.org",
+)
+
+REQUIRED_AUDIT_JSON_KEYS = {
+    "project_dir",
+    "artifacts_found",
+    "sarif_path",
+    "out_path",
+    "unproved_checks",
+    "unproved_count",
+    "warnings_count",
+    "prover_stats",
+    "waivers",
+    "undocumented_waivers_count",
+    "ghost_symbols",
+    "ghost_symbols_found",
+    "passed",
+}
+
+FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$")
+INLINE_LINK_LABEL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+INLINE_CODE_SPAN_RE = re.compile(r"`[^`]*`")
+MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+
+
+def _split_frontmatter(markdown_text: str) -> tuple[dict[str, Any], str]:
+    """Parse YAML frontmatter and Markdown body from a frontmatter document.
+
+    Args:
+        markdown_text: Raw UTF-8 text of the Markdown file.
+
+    Returns:
+        Tuple containing `(frontmatter_mapping, stripped_markdown_body)`.
+    """
+    assert markdown_text.startswith("---\n"), (
+        "Markdown file must open with YAML frontmatter delimiter ---"
+    )
+    _, rest = markdown_text.split("---\n", 1)
+    raw_yaml, body = rest.split("\n---\n", 1)
+    parsed = yaml.safe_load(raw_yaml)
+    assert isinstance(parsed, dict)
+    return parsed, body.lstrip("\n")
+
+
+def _iter_non_fenced_lines(markdown_text: str) -> list[tuple[int, str]]:
+    """Return `(1-based line_number, line)` outside YAML frontmatter and code fences.
+
+    Args:
+        markdown_text: Full Markdown file contents.
+
+    Returns:
+        List of `(line_number, line_text)` pairs outside fenced code blocks.
+    """
+    lines = markdown_text.splitlines()
+    start_idx = 0
+    if lines and lines[0] == "---":
+        for idx in range(1, len(lines)):
+            if lines[idx] == "---":
+                start_idx = idx + 1
+                break
+
+    visible: list[tuple[int, str]] = []
+    fence_char = ""
+    fence_len = 0
+    for idx in range(start_idx, len(lines)):
+        line = lines[idx]
+        match = FENCE_OPEN_RE.match(line)
+        if not fence_char:
+            if match is not None:
+                marker = match.group(1)
+                fence_char = marker[0]
+                fence_len = len(marker)
+                continue
+            visible.append((idx + 1, line))
+        elif match is not None:
+            marker = match.group(1)
+            if (
+                marker[0] == fence_char
+                and len(marker) >= fence_len
+                and line.strip() == marker
+            ):
+                fence_char = ""
+                fence_len = 0
+    return visible
+
+
+def _gfm_heading_slug(heading_text: str) -> str:
+    """Convert an ATX Markdown heading string into a GitHub Flavored Markdown slug.
+
+    Args:
+        heading_text: Raw heading text after `#` markers are stripped.
+
+    Returns:
+        Lowercase GFM heading slug without leading `#`.
+    """
+    cleaned = INLINE_LINK_LABEL_RE.sub(r"\1", heading_text)
+    cleaned = cleaned.translate(str.maketrans("", "", "`*~")).strip().lower()
+    cleaned = re.sub(r"[^\w\s-]", "", cleaned)
+    return cleaned.replace(" ", "-")
+
+
+def _collect_gfm_anchors(md_path: Path) -> set[str]:
+    """Collect all GFM heading anchor slugs (including duplicate `-N` suffixes).
+
+    Args:
+        md_path: Path to a Markdown document.
+
+    Returns:
+        Set of valid GFM anchor identifiers in `md_path`.
+    """
+    text = md_path.read_text(encoding="utf-8")
+    counts: dict[str, int] = {}
+    anchors: set[str] = set()
+    for _, line in _iter_non_fenced_lines(text):
+        match = ATX_HEADING_RE.match(line)
+        if match is None:
+            continue
+        base_slug = _gfm_heading_slug(match.group(2))
+        if not base_slug:
+            continue
+        seen = counts.get(base_slug, 0)
+        counts[base_slug] = seen + 1
+        anchors.add(base_slug if seen == 0 else f"{base_slug}-{seen}")
+    return anchors
+
+
+def _alr_env_if_available() -> dict[str, str] | None:
+    """Build an environment dict with `~/.local/bin` prepended when `alr` is installed.
+
+    Returns:
+        Environment dictionary containing `alr` on `PATH`, or `None` if unavailable.
+    """
+    local_bin = str(Path.home() / ".local" / "bin")
+    current_path = os.environ.get("PATH", "")
+    augmented_path = (
+        f"{local_bin}{os.pathsep}{current_path}" if current_path else local_bin
+    )
+    if shutil.which("alr", path=augmented_path) is None:
+        return None
+    return {**os.environ, "PATH": augmented_path}
+
+
+def _write_sarif(
+    gnatprove_dir: Path,
+    results: list[dict[str, Any]],
+) -> None:
+    """Write a synthetic GNATprove SARIF v2.1.0 report under `gnatprove_dir`.
+
+    Args:
+        gnatprove_dir: Target `<obj>/gnatprove` directory.
+        results: List of SARIF result mappings.
+    """
+    gnatprove_dir.mkdir(parents=True, exist_ok=True)
+    sarif_doc = {
+        "$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "GNATprove",
+                        "version": "16.2.0",
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+    (gnatprove_dir / "gnatprove.sarif").write_text(
+        json.dumps(sarif_doc, indent=2),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_skill_frontmatter_and_context_budget() -> None:
+    """Validate `skills/ada-spark-pro/SKILL.md` v2 metadata, description trim, H1, and <=18.5 KB body."""
+    assert SKILL_MD_PATH.is_file(), "Missing skills/ada-spark-pro/SKILL.md"
+    raw_text = SKILL_MD_PATH.read_text(encoding="utf-8")
+    frontmatter, body = _split_frontmatter(raw_text)
+
+    assert frontmatter.get("name") == "ada-spark-pro"
+    description = str(frontmatter.get("description", "")).strip()
+    assert 20 <= len(description) <= MAX_SKILL_DESCRIPTION_CHARS, (
+        f"description is {len(description)} chars (must be <= {MAX_SKILL_DESCRIPTION_CHARS})"
+    )
+    assert "/gcp-spark" not in description
+
+    metadata = frontmatter.get("metadata")
+    assert isinstance(metadata, dict)
+    assert metadata.get("version") == "v2"
+    assert metadata.get("publisher") == "jamielapointe"
+
+    body_lines = body.splitlines()
+    assert body_lines, "SKILL.md body must not be empty"
+    assert body_lines[0].startswith("# "), (
+        "SKILL.md body must open with an H1 heading (# ...) for MD041"
+    )
+
+    body_bytes = len(body.encode("utf-8"))
+    assert body_bytes <= MAX_SKILL_STRIPPED_BODY_BYTES, (
+        f"skills/ada-spark-pro/SKILL.md body is {body_bytes} B (> {MAX_SKILL_STRIPPED_BODY_BYTES} B budget)"
+    )
+    assert body_bytes < MAX_PLUGIN_SKILL_BODY_BYTES
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_zero_em_dashes_and_companion_customizations() -> None:
+    """Verify 0 U+2014 em-dashes and clean budgets across skill docs, spark-safety rule, and verifier agent."""
+    assert ADA_SPARK_PRO_DIR.is_dir(), "Missing skills/ada-spark-pro directory"
+    assert SPARK_SAFETY_RULE_PATH.is_file(), "Missing rules/spark-safety.md"
+    assert SPARK_VERIFIER_AGENT_PATH.is_file(), "Missing agents/spark-proof-verifier.md"
+
+    rule_raw = SPARK_SAFETY_RULE_PATH.read_text(encoding="utf-8")
+    assert len(rule_raw.encode("utf-8")) <= MAX_SPARK_RULE_BYTES
+    _, rule_body = _split_frontmatter(rule_raw)
+    assert rule_body.startswith("# ")
+
+    _, agent_body = _split_frontmatter(
+        SPARK_VERIFIER_AGENT_PATH.read_text(encoding="utf-8")
+    )
+    assert agent_body.startswith("# ")
+    assert len(agent_body.encode("utf-8")) < MAX_PLUGIN_SKILL_BODY_BYTES
+
+    md_targets = [
+        *sorted(ADA_SPARK_PRO_DIR.rglob("*.md")),
+        SPARK_SAFETY_RULE_PATH,
+        SPARK_VERIFIER_AGENT_PATH,
+    ]
+    assert len(md_targets) >= 7
+
+    for md_path in md_targets:
+        content = md_path.read_text(encoding="utf-8")
+        rel_path = md_path.relative_to(REPO_ROOT)
+        assert EM_DASH_CHAR not in content, f"Forbidden U+2014 found in {rel_path}"
+        assert "&mdash;" not in content, f"Forbidden &mdash; entity found in {rel_path}"
+        assert "&#8212;" not in content, f"Forbidden &#8212; entity found in {rel_path}"
+        assert "&#x2014;" not in content.lower(), (
+            f"Forbidden &#x2014; entity found in {rel_path}"
+        )
+
+    forbidden_artifacts = {
+        "alire",
+        "alire.lock",
+        "gnatprove.out",
+        "gnatprove.sarif",
+        "obj",
+    }
+    for entry in ADA_SPARK_PRO_DIR.rglob("*"):
+        assert entry.name not in forbidden_artifacts, (
+            f"Forbidden build artifact committed: {entry.relative_to(REPO_ROOT)}"
+        )
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_reference_shards_and_legacy_cleanup() -> None:
+    """Validate exact 4 single-read reference shards (<=600L, <=36KB) and removal of legacy defective files."""
+    discovered_refs = {p.name for p in REFERENCES_DIR.glob("*.md")}
+    assert discovered_refs == EXPECTED_REFERENCE_SHARDS
+
+    for shard_name in sorted(EXPECTED_REFERENCE_SHARDS):
+        shard_path = REFERENCES_DIR / shard_name
+        raw_text = shard_path.read_text(encoding="utf-8")
+        line_count = len(raw_text.splitlines())
+        byte_count = len(raw_text.encode("utf-8"))
+        assert raw_text.startswith("# "), f"{shard_name} must start with an H1 heading"
+        assert line_count <= MAX_REFERENCE_LINES, (
+            f"{shard_name} has {line_count} lines (> {MAX_REFERENCE_LINES})"
+        )
+        assert byte_count <= MAX_REFERENCE_BYTES, (
+            f"{shard_name} is {byte_count} bytes (> {MAX_REFERENCE_BYTES})"
+        )
+
+    for legacy_path in LEGACY_REMOVED_PATHS:
+        assert not legacy_path.exists(), (
+            f"Legacy path must be removed: {legacy_path.relative_to(REPO_ROOT)}"
+        )
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_markdown_links_and_heading_anchors_resolve() -> None:
+    """Verify every relative link and `#heading-anchor` in `SKILL.md` and `references/*.md` resolves."""
+    md_files = [SKILL_MD_PATH, *sorted(REFERENCES_DIR.glob("*.md"))]
+    anchor_cache: dict[Path, set[str]] = {}
+    checked_links = 0
+
+    for md_file in md_files:
+        assert md_file.is_file(), f"Missing Markdown file: {md_file}"
+        text = md_file.read_text(encoding="utf-8")
+        for line_no, raw_line in _iter_non_fenced_lines(text):
+            scrubbed_line = INLINE_CODE_SPAN_RE.sub("", raw_line)
+            for match in MARKDOWN_LINK_RE.finditer(scrubbed_line):
+                raw_target = match.group(1)
+                if raw_target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                checked_links += 1
+                rel_part, sep, fragment = raw_target.partition("#")
+                target_path = (
+                    md_file.resolve()
+                    if not rel_part
+                    else (md_file.parent / rel_part).resolve()
+                )
+                assert target_path.exists(), (
+                    f"Broken relative link '{raw_target}' at "
+                    f"{md_file.relative_to(REPO_ROOT)}:{line_no}"
+                )
+                if sep and fragment:
+                    assert target_path.is_file(), (
+                        f"Anchor fragment '#{fragment}' targets directory "
+                        f"'{raw_target}' at {md_file.relative_to(REPO_ROOT)}:{line_no}"
+                    )
+                    assert target_path.suffix == ".md", (
+                        f"Anchor fragment '#{fragment}' targets non-Markdown path "
+                        f"'{raw_target}' at {md_file.relative_to(REPO_ROOT)}:{line_no}"
+                    )
+                    if target_path not in anchor_cache:
+                        anchor_cache[target_path] = _collect_gfm_anchors(target_path)
+                    valid_anchors = anchor_cache[target_path]
+                    assert fragment in valid_anchors, (
+                        f"Broken heading anchor '#{fragment}' in '{raw_target}' at "
+                        f"{md_file.relative_to(REPO_ROOT)}:{line_no}; "
+                        f"available={sorted(valid_anchors)}"
+                    )
+
+    assert checked_links >= 4
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_normative_citations_and_http_acaa_guard() -> None:
+    """Assert authoritative ACAA/AdaCore standards URLs and zero broken `https://...ada-auth.org` links."""
+    skill_docs = [SKILL_MD_PATH, *sorted(REFERENCES_DIR.glob("*.md"))]
+    combined_corpus = "\n".join(p.read_text(encoding="utf-8") for p in skill_docs)
+
+    for expected_url in REQUIRED_NORMATIVE_URL_SUBSTRINGS:
+        assert expected_url in combined_corpus, (
+            f"Missing required normative standards citation substring: {expected_url}"
+        )
+
+    audited_files = [
+        *(p for p in sorted(ADA_SPARK_PRO_DIR.rglob("*")) if p.is_file()),
+        SPARK_SAFETY_RULE_PATH,
+        SPARK_VERIFIER_AGENT_PATH,
+    ]
+    for path in audited_files:
+        lowered = path.read_text(encoding="utf-8").lower()
+        rel_path = path.relative_to(REPO_ROOT)
+        for forbidden_prefix in FORBIDDEN_HTTPS_ACAA_PREFIXES:
+            assert forbidden_prefix not in lowered, (
+                f"Port-443 {forbidden_prefix} timeout URL found in {rel_path}; use http://www.ada-auth.org"
+            )
+
+
+@pytest.mark.integration
+def test_ada_spark_pro_examples_crate_and_scripts_layout() -> None:
+    """Validate `examples/alire.toml`, Gold-provable Ada sources, and executable helper scripts."""
+    for expected_file in EXPECTED_EXAMPLE_FILES:
+        assert expected_file.is_file(), (
+            f"Missing expected example file: {expected_file.relative_to(REPO_ROOT)}"
+        )
+        assert expected_file.stat().st_size > 0
+
+    parsed_alire = tomllib.loads(
+        (EXAMPLES_DIR / "alire.toml").read_text(encoding="utf-8")
+    )
+    assert parsed_alire.get("name") == "halos_spark_safety"
+    assert parsed_alire.get("project-files") == ["halos_spark_safety.gpr"]
+
+    gpr_externals = parsed_alire.get("gpr-set-externals")
+    assert isinstance(gpr_externals, dict)
+    assert gpr_externals.get("SPARKLIB_MODE") == "light"
+
+    depends_on = parsed_alire.get("depends-on")
+    assert isinstance(depends_on, list)
+    merged_deps: dict[str, Any] = {}
+    for entry in depends_on:
+        if isinstance(entry, dict):
+            merged_deps.update(entry)
+    assert merged_deps.get("gnatprove") == "^16.2.0"
+
+    assert AUDIT_SCRIPT_PATH.is_file()
+    assert os.access(AUDIT_SCRIPT_PATH, os.X_OK), (
+        "audit_spark_proofs.py must be +x executable"
+    )
+    assert VERIFY_SCRIPT_PATH.is_file()
+    assert os.access(VERIFY_SCRIPT_PATH, os.X_OK), (
+        "verify_spark_ada.sh must be +x executable"
+    )
+    syntax_check = subprocess.run(
+        ["bash", "-n", str(VERIFY_SCRIPT_PATH)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert syntax_check.returncode == 0, (
+        f"bash -n failed on verify_spark_ada.sh: {syntax_check.stderr}"
+    )
+
+
+@pytest.mark.unit
+def test_oracle_validate_rule_supports_glob_rule_and_rejects_bad_triggers(
+    tmp_path: Path,
+) -> None:
+    """Verify `oracle_validate_rule` accepts `rules/spark-safety.md` (`trigger: glob`) and flags RUL002/RUL003."""
+    assert oracle_validate_rule(SPARK_SAFETY_RULE_PATH, root=REPO_ROOT) == []
+    assert oracle_validate_rule(REPO_ROOT / "rules" / "AGENTS.md", root=REPO_ROOT) == []
+
+    missing_trigger = tmp_path / "missing-trigger.md"
+    missing_trigger.write_text(
+        "---\ndescription: Missing trigger field\n---\n\n# Scoped Rule\n",
+        encoding="utf-8",
+    )
+    assert any(
+        issue.code == ErrorCode.RUL003
+        for issue in oracle_validate_rule(missing_trigger)
+    )
+
+    invalid_trigger = tmp_path / "invalid-trigger.md"
+    invalid_trigger.write_text(
+        "---\ntrigger: invalid_mode\n---\n\n# Scoped Rule\n",
+        encoding="utf-8",
+    )
+    assert any(
+        issue.code == ErrorCode.RUL003
+        for issue in oracle_validate_rule(invalid_trigger)
+    )
+
+    standalone_fm = tmp_path / "AGENTS.md"
+    standalone_fm.write_text(
+        "---\ntrigger: always_on\n---\n\n# Forbidden Frontmatter\n",
+        encoding="utf-8",
+    )
+    assert any(
+        issue.code == ErrorCode.RUL002 for issue in oracle_validate_rule(standalone_fm)
+    )
+
+
+@pytest.mark.unit
+def test_audit_spark_proofs_clean_sarif_and_justified_waivers(tmp_path: Path) -> None:
+    """Verify clean SARIF + justified 4-arg `pragma Annotate` + `'Valid`-guarded `Potentially_Invalid` passes `--strict`."""
+    assert AUDIT_SCRIPT_PATH.is_file(), "Missing audit_spark_proofs.py"
+    gnatprove_dir = tmp_path / "obj" / "gnatprove"
+    _write_sarif(gnatprove_dir, results=[])
+    (gnatprove_dir / "gnatprove.out").write_text(
+        'gate.adb:14:10: info: initialization of "Out_Torque" proved\n'
+        "gate.adb:22:16: info: range check proved (CVC5: 2 VCs in max 0.02 seconds and 64 steps)\n"
+        "gate.adb:26:14: info: postcondition proved (Trivial: 1 VC in max 0.00 seconds and 0 steps)\n",
+        encoding="utf-8",
+    )
+
+    src_dir = tmp_path / "src"
+    src_dir.mkdir(parents=True)
+    (src_dir / "gate.ads").write_text(
+        "pragma Ada_2022;\n"
+        "with Interfaces.C;\n"
+        "package Gate with SPARK_Mode => On is\n"
+        "   procedure Validate (Raw : Interfaces.C.C_float; Ok : out Boolean)\n"
+        "     with Potentially_Invalid => Raw;\n"
+        "end Gate;\n",
+        encoding="utf-8",
+    )
+    (src_dir / "gate.adb").write_text(
+        "pragma Ada_2022;\n"
+        "package body Gate with SPARK_Mode => On is\n"
+        "   procedure Validate (Raw : Interfaces.C.C_float; Ok : out Boolean) is\n"
+        "   begin\n"
+        "      -- Hardware MMIO latch read validated against FSI TRM 4.2.\n"
+        '      pragma Annotate (GNATprove, False_Positive, "volatile check", "Hardware MMIO");\n'
+        "      Ok := Raw'Valid;\n"
+        "   end Validate;\n"
+        "end Gate;\n",
+        encoding="utf-8",
+    )
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(AUDIT_SCRIPT_PATH),
+            "--project-dir",
+            str(tmp_path),
+            "--format",
+            "json",
+            "--strict",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, (
+        f"Expected exit 0, got {proc.returncode}: {proc.stderr}\n{proc.stdout}"
+    )
+    payload = json.loads(proc.stdout)
+    assert set(payload) >= REQUIRED_AUDIT_JSON_KEYS
+    assert payload["artifacts_found"] is True
+    assert payload["passed"] is True
+    assert payload["unproved_count"] == 0
+    assert payload["undocumented_waivers_count"] == 0
+
+    prover_stats = payload["prover_stats"]
+    assert isinstance(prover_stats, dict)
+    assert bool(prover_stats)
+    assert sum(int(v) for v in prover_stats.values()) >= 1
+
+    waiver_kinds = {entry["kind"] for entry in payload["waivers"]}
+    assert "Pragma_Annotate" in waiver_kinds
+    assert "Potentially_Invalid" in waiver_kinds
+    assert all(entry["justified"] is True for entry in payload["waivers"])
+
+
+@pytest.mark.unit
+def test_audit_spark_proofs_unproved_vc_json_and_markdown(tmp_path: Path) -> None:
+    """Verify unproved VC in SARIF/`gnatprove.out` fails `--strict` with file/line/message and renders compact Markdown."""
+    assert AUDIT_SCRIPT_PATH.is_file(), "Missing audit_spark_proofs.py"
+    gnatprove_dir = tmp_path / "obj" / "gnatprove"
+    _write_sarif(
+        gnatprove_dir,
+        results=[
+            {
+                "ruleId": "VC_OVERFLOW_CHECK",
+                "kind": "fail",
+                "level": "error",
+                "message": {
+                    "text": "medium: overflow check might fail (e.g. when X = 2147483647)"
+                },
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": "src/faulty.adb"},
+                            "region": {"startLine": 19, "startColumn": 18},
+                        }
+                    }
+                ],
+                "properties": {"counterexample": {"X": "2147483647"}},
+            }
+        ],
+    )
+    (gnatprove_dir / "gnatprove.out").write_text(
+        "faulty.adb:19:18: medium: overflow check might fail (e.g. when X = 2147483647)\n",
+        encoding="utf-8",
+    )
+
+    json_proc = subprocess.run(
+        [
+            sys.executable,
+            str(AUDIT_SCRIPT_PATH),
+            "--project-dir",
+            str(tmp_path),
+            "--format",
+            "json",
+            "--strict",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert json_proc.returncode == 1
+    payload = json.loads(json_proc.stdout)
+    assert payload["passed"] is False
+    assert payload["unproved_count"] >= 1
+    assert any(
+        "faulty.adb" in str(item.get("file", ""))
+        and item.get("line") == 19
+        and "overflow check might fail" in str(item.get("message", ""))
+        for item in payload["unproved_checks"]
+    )
+
+    md_proc = subprocess.run(
+        [
+            sys.executable,
+            str(AUDIT_SCRIPT_PATH),
+            "--project-dir",
+            str(tmp_path),
+            "--format",
+            "markdown",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert "faulty.adb" in md_proc.stdout
+    assert "overflow check might fail" in md_proc.stdout
+    assert len(md_proc.stdout.splitlines()) <= 80
+
+
+@pytest.mark.unit
+def test_audit_spark_proofs_undocumented_waivers_fail_strict(tmp_path: Path) -> None:
+    """Verify undocumented `pragma Assume` or `SPARK_Mode => Off` without justification fails `--strict`."""
+    assert AUDIT_SCRIPT_PATH.is_file(), "Missing audit_spark_proofs.py"
+    gnatprove_dir = tmp_path / "obj" / "gnatprove"
+    _write_sarif(gnatprove_dir, results=[])
+    (gnatprove_dir / "gnatprove.out").write_text(
+        "waiver_leak.adb:6:14: info: assertion proved (CVC5: 1 VC in max 0.01 seconds and 10 steps)\n",
+        encoding="utf-8",
+    )
+
+    src_dir = tmp_path / "src"
+    src_dir.mkdir(parents=True)
+    (src_dir / "waiver_leak.adb").write_text(
+        "pragma Ada_2022;\n"
+        "procedure Waiver_Leak (X : in out Integer) with SPARK_Mode => Off is\n"
+        "begin\n"
+        "\n"
+        "\n"
+        "\n"
+        "   pragma Assume (X > 0);\n"
+        "   X := X + 1;\n"
+        "end Waiver_Leak;\n",
+        encoding="utf-8",
+    )
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(AUDIT_SCRIPT_PATH),
+            "--project-dir",
+            str(tmp_path),
+            "--format",
+            "json",
+            "--strict",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 1
+    payload = json.loads(proc.stdout)
+    assert payload["passed"] is False
+    assert payload["undocumented_waivers_count"] >= 2
+    undocumented_kinds = {
+        item["kind"] for item in payload["waivers"] if not item.get("justified")
+    }
+    assert undocumented_kinds >= {"Pragma_Assume", "SPARK_Mode_Off"}
+
+
+@pytest.mark.e2e
+def test_ada_spark_pro_verify_script_executes_when_alr_present() -> None:
+    """Execute `skills/ada-spark-pro/scripts/verify_spark_ada.sh` end-to-end when `alr` is available."""
+    alr_env = _alr_env_if_available()
+    if alr_env is None:
+        pytest.skip(
+            "Skipping live SPARK Ada proof verification: 'alr' is not available on PATH"
+        )
+
+    assert VERIFY_SCRIPT_PATH.is_file(), "Missing verify_spark_ada.sh"
+    result = subprocess.run(
+        [str(VERIFY_SCRIPT_PATH)],
+        env=alr_env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, (
+        f"verify_spark_ada.sh failed (exit {result.returncode}):\n"
+        f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    )
