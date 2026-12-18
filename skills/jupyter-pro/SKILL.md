@@ -31,6 +31,7 @@ You are a specialist in **legacy Jupyter Notebook (`*.ipynb`)** and **mandatory 
 ## Core Requirements & Rules
 
 1. **Follow `/python-pro` Standards**: Adhere to Python 3.15 (or `>=3.14` floor when Colab/package pins require it), Google style overrides (`ruff`), strict typing (`basedpyright`/`ty`), and zero `pip`/`Anaconda` usage.
+
 2. **Use `uv` Exclusively**: Run tools and local Jupyter servers solely via `uv`:
 
    ```bash
@@ -38,7 +39,9 @@ You are a specialist in **legacy Jupyter Notebook (`*.ipynb`)** and **mandatory 
    ```
 
 3. **Extract Reusable Logic**: Move non-trivial domain logic out of notebook cells into tested `src/` modules and import them cleanly rather than duplicating cell code.
+
 4. **Targeted, Reproducible Edits**:
    - Preserve existing notebook structure and keep cells small, atomic, and top-to-bottom runnable.
    - Re-execute top-to-bottom against a clean kernel after edits and clear noisy execution outputs before committing.
+
 5. **Migration Path (`marimo convert`)**: When modernizing a legacy notebook into version-controllable Python DAG code, run `uvx marimo convert legacy.ipynb -o notebook.py`, verify with `uv run marimo check notebook.py`, and continue authoring via `/marimo-pro` / `/marimo-pair`.

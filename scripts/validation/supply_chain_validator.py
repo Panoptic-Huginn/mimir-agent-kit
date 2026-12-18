@@ -106,6 +106,119 @@ def strip_jsonc_comments(raw_text: str) -> str:
     return "".join(out)
 
 
+def _validate_uses_pinning_lines(
+    content: str, yaml_file: Path, report: ValidationReport
+) -> None:
+    """Inspect raw YAML lines for external ``uses:`` SHA pinning and version comment hygiene.
+
+    Args:
+        content: Raw UTF-8 text of the workflow or composite action YAML file.
+        yaml_file: Path to the YAML file being checked.
+        report: Aggregating ValidationReport.
+    """
+    for lineno, line in enumerate(content.splitlines(), start=1):
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            continue
+        match = USES_LINE_PATTERN.match(line)
+        if not match:
+            continue
+
+        raw_target = match.group("target").strip("'\"")
+        comment = (match.group("comment") or "").strip()
+
+        if raw_target.startswith("./"):
+            continue
+
+        if raw_target.startswith("docker://"):
+            if not DOCKER_ACTION_DIGEST_PATTERN.match(raw_target):
+                report.add(
+                    code=ErrorCode.SUP001,
+                    message=f"Docker action '{raw_target}' in {yaml_file.name} is not pinned to '@sha256:<64-hex>'.",
+                    severity=Severity.ERROR,
+                    path=yaml_file,
+                    line=lineno,
+                    suggestion="Pin docker:// action references with an immutable @sha256:<64-hex> digest.",
+                )
+            continue
+
+        if "@" not in raw_target:
+            report.add(
+                code=ErrorCode.SUP001,
+                message=f"External action '{raw_target}' in {yaml_file.name} is missing '@<40-char-commit-sha>'.",
+                severity=Severity.ERROR,
+                path=yaml_file,
+                line=lineno,
+                suggestion="Pin external GitHub Actions to a full 40-character commit SHA with a # vX.Y.Z comment.",
+            )
+            continue
+
+        action_slug, ref = raw_target.rsplit("@", 1)
+        if not FULL_COMMIT_SHA_PATTERN.match(ref):
+            report.add(
+                code=ErrorCode.SUP001,
+                message=(
+                    f"External action '{action_slug}@{ref}' in {yaml_file.name} uses mutable ref '{ref}' instead of a 40-character commit SHA."
+                ),
+                severity=Severity.ERROR,
+                path=yaml_file,
+                line=lineno,
+                suggestion=f"Resolve '{action_slug}@{ref}' to its immutable 40-char commit SHA and append '# {ref}'.",
+            )
+        elif not comment or not VERSION_COMMENT_PATTERN.match(comment):
+            report.add(
+                code=ErrorCode.SUP001,
+                message=(
+                    f"SHA-pinned action '{action_slug}@{ref[:12]}...' in {yaml_file.name} is missing a trailing '# vX.Y.Z' version comment."
+                ),
+                severity=Severity.ERROR,
+                path=yaml_file,
+                line=lineno,
+                suggestion="Append a trailing SemVer comment such as '# v7.0.1' so Renovate/humans can audit the version.",
+            )
+
+
+def validate_composite_action_file(action_file: Path, report: ValidationReport) -> None:
+    """Validate SHA-pinning and version comments in a local composite action YAML file.
+
+    Args:
+        action_file: Path to ``.github/actions/<name>/action.yml``.
+        report: Aggregating ValidationReport.
+    """
+    try:
+        content = action_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        report.add(
+            code=ErrorCode.SUP001,
+            message=f"Failed to read composite action file {action_file.name}: {exc}",
+            severity=Severity.ERROR,
+            path=action_file,
+        )
+        return
+
+    try:
+        data = yaml.safe_load(content)
+    except yaml.YAMLError as exc:
+        report.add(
+            code=ErrorCode.SUP001,
+            message=f"Malformed YAML in composite action {action_file.name}: {exc}",
+            severity=Severity.ERROR,
+            path=action_file,
+        )
+        return
+
+    if not isinstance(data, dict):
+        report.add(
+            code=ErrorCode.SUP001,
+            message=f"Composite action {action_file.name} must parse to a YAML mapping.",
+            severity=Severity.ERROR,
+            path=action_file,
+        )
+        return
+
+    _validate_uses_pinning_lines(content, action_file, report)
+
+
 def validate_workflow_file(workflow_file: Path, report: ValidationReport) -> None:
     """Validate SHA-pinning, version comments, permissions, and checkout credentials in a workflow.
 
@@ -145,66 +258,7 @@ def validate_workflow_file(workflow_file: Path, report: ValidationReport) -> Non
         return
 
     # 1. Inspect raw lines for external `uses:` SHA pinning and version comment hygiene (SUP001)
-    for lineno, line in enumerate(content.splitlines(), start=1):
-        stripped = line.lstrip()
-        if stripped.startswith("#"):
-            continue
-        match = USES_LINE_PATTERN.match(line)
-        if not match:
-            continue
-
-        raw_target = match.group("target").strip("'\"")
-        comment = (match.group("comment") or "").strip()
-
-        if raw_target.startswith("./"):
-            continue
-
-        if raw_target.startswith("docker://"):
-            if not DOCKER_ACTION_DIGEST_PATTERN.match(raw_target):
-                report.add(
-                    code=ErrorCode.SUP001,
-                    message=f"Docker action '{raw_target}' in {workflow_file.name} is not pinned to '@sha256:<64-hex>'.",
-                    severity=Severity.ERROR,
-                    path=workflow_file,
-                    line=lineno,
-                    suggestion="Pin docker:// action references with an immutable @sha256:<64-hex> digest.",
-                )
-            continue
-
-        if "@" not in raw_target:
-            report.add(
-                code=ErrorCode.SUP001,
-                message=f"External action '{raw_target}' in {workflow_file.name} is missing '@<40-char-commit-sha>'.",
-                severity=Severity.ERROR,
-                path=workflow_file,
-                line=lineno,
-                suggestion="Pin external GitHub Actions to a full 40-character commit SHA with a # vX.Y.Z comment.",
-            )
-            continue
-
-        action_slug, ref = raw_target.rsplit("@", 1)
-        if not FULL_COMMIT_SHA_PATTERN.match(ref):
-            report.add(
-                code=ErrorCode.SUP001,
-                message=(
-                    f"External action '{action_slug}@{ref}' in {workflow_file.name} uses mutable ref '{ref}' instead of a 40-character commit SHA."
-                ),
-                severity=Severity.ERROR,
-                path=workflow_file,
-                line=lineno,
-                suggestion=f"Resolve '{action_slug}@{ref}' to its immutable 40-char commit SHA and append '# {ref}'.",
-            )
-        elif not comment or not VERSION_COMMENT_PATTERN.match(comment):
-            report.add(
-                code=ErrorCode.SUP001,
-                message=(
-                    f"SHA-pinned action '{action_slug}@{ref[:12]}...' in {workflow_file.name} is missing a trailing '# vX.Y.Z' version comment."
-                ),
-                severity=Severity.ERROR,
-                path=workflow_file,
-                line=lineno,
-                suggestion="Append a trailing SemVer comment such as '# v7.0.1' so Renovate/humans can audit the version.",
-            )
+    _validate_uses_pinning_lines(content, workflow_file, report)
 
     # 2. Verify explicit least-privilege permissions and checkout persist-credentials: false (SUP002)
     has_top_permissions = "permissions" in data and data["permissions"] is not None
@@ -317,7 +371,7 @@ def validate_pre_commit_file(pre_commit_file: Path, report: ValidationReport) ->
                 ),
                 severity=Severity.ERROR,
                 path=pre_commit_file,
-                suggestion="Run 'uv run pre-commit autoupdate --freeze' to pin external repos to full 40-char commit SHAs.",
+                suggestion="Run 'pixi run pre-commit autoupdate --freeze' to pin external repos to full 40-char commit SHAs.",
             )
 
 
@@ -387,6 +441,17 @@ def validate_renovate_file(renovate_file: Path, report: ValidationReport) -> Non
             path=renovate_file,
             suggestion="Enable Renovate pre-commit hook digest updates in renovate.jsonc.",
         )
+
+    if (renovate_file.parent / "pixi.toml").is_file():
+        pixi_cfg = data.get("pixi")
+        if not isinstance(pixi_cfg, dict) or pixi_cfg.get("enabled") is not True:
+            report.add(
+                code=ErrorCode.SUP004,
+                message=f"{renovate_file.name} must enable the 'pixi' manager ('\"pixi\": {{\"enabled\": true}}') when pixi.toml is present.",
+                severity=Severity.ERROR,
+                path=renovate_file,
+                suggestion="Enable Renovate pixi dependency updates in renovate.jsonc.",
+            )
 
     # The hosted Renovate app rejects object-form `dependencyDashboard` (`{"enabled": true}`)
     # and halts all dependency PRs, while newer Renovate CLIs migrate the boolean form to an
@@ -545,6 +610,116 @@ def validate_pyproject_min_only_bounds(
                 path=pyproject_file,
                 suggestion="Use a minimum-only bound such as 'pkg>=X.Y.Z' and remove any '<', '<=', '~=', '==', or '!=' restriction.",
             )
+
+
+def _iter_pixi_dep_tables(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Collect dependency tables from a parsed ``pixi.toml`` mapping.
+
+    Args:
+        data: Parsed TOML mapping from ``pixi.toml``.
+
+    Returns:
+        List of dependency mapping tables across default and feature scopes.
+    """
+    tables: list[dict[str, Any]] = []
+    dep_keys = ("dependencies", "pypi-dependencies", "build-dependencies")
+    for key in dep_keys:
+        tbl = data.get(key)
+        if isinstance(tbl, dict):
+            tables.append(tbl)
+
+    features = data.get("feature")
+    if isinstance(features, dict):
+        for feat_cfg in features.values():
+            if not isinstance(feat_cfg, dict):
+                continue
+            for key in dep_keys:
+                tbl = feat_cfg.get(key)
+                if isinstance(tbl, dict):
+                    tables.append(tbl)
+    return tables
+
+
+def validate_pixi_min_only_bounds(pixi_file: Path, report: ValidationReport) -> None:
+    """Enforce minimum-only (>=) bounds on all non-Python dependencies in pixi.toml.
+
+    Args:
+        pixi_file: Path to ``pixi.toml``.
+        report: Aggregating ValidationReport.
+    """
+    try:
+        raw_text = pixi_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        report.add(
+            code=ErrorCode.SUP004,
+            message=f"Failed to read {pixi_file.name}: {exc}",
+            severity=Severity.ERROR,
+            path=pixi_file,
+        )
+        return
+
+    try:
+        data = tomllib.loads(raw_text)
+    except tomllib.TOMLDecodeError as exc:
+        report.add(
+            code=ErrorCode.SUP004,
+            message=f"Malformed TOML in {pixi_file.name}: {exc}",
+            severity=Severity.ERROR,
+            path=pixi_file,
+        )
+        return
+
+    for dep_table in _iter_pixi_dep_tables(data):
+        for raw_name, raw_val in dep_table.items():
+            pkg_name = re.sub(r"[-_.]+", "-", str(raw_name)).lower()
+            if pkg_name in {"python", "libpython"}:
+                continue
+            if isinstance(raw_val, dict):
+                if any(k in raw_val for k in ("path", "git", "url")):
+                    continue
+                ver_spec = str(raw_val.get("version", "")).strip()
+            elif isinstance(raw_val, str):
+                ver_spec = raw_val.strip()
+            else:
+                continue
+
+            has_disallowed = (
+                not ver_spec.startswith(">=")
+                or not ver_spec[2:].strip()
+                or "," in ver_spec
+                or any(op in ver_spec for op in _DISALLOWED_BOUND_OPERATORS)
+            )
+            if has_disallowed:
+                report.add(
+                    code=ErrorCode.SUP004,
+                    message=(
+                        f"Dependency '{raw_name} = \"{ver_spec}\"' in {pixi_file.name} must declare only a '>=' minimum version with no upper or exact restriction."
+                    ),
+                    severity=Severity.ERROR,
+                    path=pixi_file,
+                    suggestion=f"Use a minimum-only bound such as '{raw_name} = \">=X.Y.Z\"' and remove any '<', '<=', '~=', '==', or '!=' restriction.",
+                )
+
+
+def validate_single_lockfile_policy(repo_root: Path, report: ValidationReport) -> None:
+    """Reject coexisting uv.lock and pixi.toml / pixi.lock in the same repository.
+
+    Args:
+        repo_root: Root directory of repository.
+        report: Aggregating ValidationReport.
+    """
+    uv_lock = repo_root / "uv.lock"
+    has_pixi = (repo_root / "pixi.toml").is_file() or (
+        repo_root / "pixi.lock"
+    ).is_file()
+    if has_pixi and uv_lock.is_file():
+        report.add(
+            code=ErrorCode.SUP004,
+            message="Prohibited 'uv.lock' coexists with Pixi workspace ('pixi.toml' / 'pixi.lock'); single-lockfile policy is enforced.",
+            severity=Severity.ERROR,
+            path=uv_lock,
+            suggestion="Remove 'uv.lock' so 'pixi.lock' is the single authoritative lockfile.",
+        )
 
 
 def validate_no_conflicting_renovate_configs(
@@ -778,6 +953,16 @@ def validate_supply_chain(repo_root: Path, report: ValidationReport) -> None:
         for wf_file in workflow_files:
             validate_workflow_file(wf_file, report)
 
+    actions_dir = repo_root / ".github" / "actions"
+    if actions_dir.is_dir():
+        action_files = sorted(
+            p
+            for p in actions_dir.rglob("*")
+            if p.is_file() and p.name in {"action.yml", "action.yaml"}
+        )
+        for action_file in action_files:
+            validate_composite_action_file(action_file, report)
+
     pre_commit_file = repo_root / ".pre-commit-config.yaml"
     if pre_commit_file.is_file():
         validate_pre_commit_file(pre_commit_file, report)
@@ -790,7 +975,12 @@ def validate_supply_chain(repo_root: Path, report: ValidationReport) -> None:
         validate_no_conflicting_renovate_configs(repo_root, report)
 
     validate_no_dependabot_config(repo_root, report)
+    validate_single_lockfile_policy(repo_root, report)
 
     pyproject_file = repo_root / "pyproject.toml"
     if pyproject_file.is_file():
         validate_pyproject_min_only_bounds(pyproject_file, report)
+
+    pixi_file = repo_root / "pixi.toml"
+    if pixi_file.is_file():
+        validate_pixi_min_only_bounds(pixi_file, report)

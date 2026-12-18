@@ -1,10 +1,13 @@
 # .pre-commit-config.yaml - Curated Pre-Commit Configuration for mimir-agent-kit
-# Enforces repository hygiene, Python formatting, strict type checking, and
-# AntiGravity 2.29.0 agentic settings verification via uv and prek.
+# Executed via `prek` + `pixi run`.
+# Install locally: `pixi run prek install --overwrite`
+# Run on all files: `pixi run prek run --all-files --show-diff-on-failure`
 
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
-exclude: '^\.agents/teamwork/|^\.gemini/|^\.venv/|build/|dist/'
+default_language_version:
+  python: python3.15
+exclude: '^\.agents/teamwork/|^\.direnv/|^\.gemini/|^\.pixi/|^\.venv/|build/|dist/'
 
 repos:
   # ---------------------------------------------------------------------------
@@ -23,6 +26,7 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ["--maxkb=1000"]
+        exclude: '^pixi\.lock$'
       - id: check-case-conflict
       - id: check-symlinks
       - id: destroyed-symlinks
@@ -37,49 +41,62 @@ repos:
         args: [--branch, main, --branch, master]
 
   # ---------------------------------------------------------------------------
-  # 2. Python Linting & Formatting (Ruff via uv)
+  # 2. Python Linting & Formatting (Ruff) + TOML Formatting (Taplo)
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
       - id: ruff-check
-        name: ruff check (uv)
-        entry: uv run ruff check --fix --exit-non-zero-on-fix
+        name: ruff check (pixi)
+        entry: pixi run ruff check --fix --exit-non-zero-on-fix
         language: system
         types_or: [python, pyi]
         require_serial: true
       - id: ruff-format
-        name: ruff format (uv)
-        entry: uv run ruff format
+        name: ruff format (pixi)
+        entry: pixi run ruff format
         language: system
         types_or: [python, pyi]
         require_serial: true
+      - id: taplo-fmt
+        name: taplo fmt check (pixi)
+        entry: pixi run taplo fmt --check
+        language: system
+        types: [toml]
+        exclude: ^skills/
+        pass_filenames: true
 
   # ---------------------------------------------------------------------------
-  # 3. Static Type Analysis (Basedpyright strict + Astral ty via uv)
+  # 3. Static Type Analysis & Dependency Audit (Basedpyright + Astral ty + deptry)
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
       - id: basedpyright
-        name: basedpyright strict (uv)
-        entry: uv run basedpyright
+        name: basedpyright strict (pixi)
+        entry: pixi run basedpyright
         language: system
         pass_filenames: false
-        files: \.py$|^pyproject\.toml$|^uv\.lock$
+        files: \.py$|^pyproject\.toml$|^pixi\.toml$|^pixi\.lock$
       - id: ty
-        name: ty check (uv)
-        entry: uv run ty check
+        name: ty check (pixi)
+        entry: pixi run ty check
         language: system
         pass_filenames: false
-        files: \.py$|^pyproject\.toml$|^uv\.lock$
+        files: \.py$|^pyproject\.toml$|^pixi\.toml$|^pixi\.lock$
+      - id: deptry
+        name: deptry dependency check (pixi)
+        entry: pixi run deptry .
+        language: system
+        pass_filenames: false
+        files: \.py$|^pyproject\.toml$|^pixi\.toml$|^pixi\.lock$
 
   # ---------------------------------------------------------------------------
-  # 4. Markdown Hygiene (rumdl via uv)
+  # 4. Markdown Hygiene (rumdl via pixi)
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
       - id: rumdl
-        name: rumdl markdown check (uv)
-        entry: uv run rumdl check
+        name: rumdl markdown check (pixi)
+        entry: pixi run rumdl check
         language: system
         types: [markdown]
         exclude: ^skills/
@@ -91,29 +108,29 @@ repos:
   - repo: local
     hooks:
       - id: actionlint
-        name: actionlint workflow check (uv)
-        entry: uv run actionlint
+        name: actionlint workflow check (pixi)
+        entry: pixi run actionlint
         language: system
-        files: ^\.github/workflows/.*\.ya?ml$
+        files: ^\.github/((workflows|actions)/.*|actionlint)\.ya?ml$
         types: [yaml]
-        pass_filenames: true
+        pass_filenames: false
       - id: zizmor
-        name: zizmor workflow security audit (uv)
-        entry: uv run zizmor
-        args: [--strict-collection, --min-severity=low, .github/workflows/]
+        name: zizmor workflow security audit (pixi)
+        entry: pixi run zizmor
+        args: [--strict-collection, --min-severity=low, .github/]
         language: system
-        files: ^\.github/workflows/.*\.ya?ml$
+        files: ^\.github/.*\.ya?ml$
         types: [yaml]
         pass_filenames: false
 
   # ---------------------------------------------------------------------------
-  # 6. AntiGravity 2.29.0 Agentic Settings & Supply-Chain Pinning Validation
+  # 6. Antigravity Agentic Settings & Supply-Chain Pinning Validation
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
       - id: agentic-settings-validation
-        name: AntiGravity 2.29.0 Agentic Settings & Supply-Chain Validation (uv)
-        entry: uv run python scripts/validate_agentic_settings.py --strict
+        name: Antigravity Agentic Settings & Supply-Chain Validation (pixi)
+        entry: pixi run python scripts/validate_agentic_settings.py --strict
         language: system
         pass_filenames: false
-        files: ^(plugin\.json|hooks\.json|mcp_config\.json|renovate\.json[c5]?|\.renovaterc(\.json[c5]?)?|\.pre-commit-config\.yaml|\.github/.*|rules/.*|skills/.*|\.agents/.*|scripts/.*\.py|scripts/ci/.*|scripts/validation/.*)$
+        files: ^(plugin\.json|hooks\.json|mcp_config\.json|pixi\.toml|pyproject\.toml|renovate\.json[c5]?|\.renovaterc(\.json[c5]?)?|\.pre-commit-config\.yaml|\.github/.*|rules/.*|skills/.*|\.agents/.*|scripts/.*\.py|scripts/ci/.*|scripts/validation/.*)$

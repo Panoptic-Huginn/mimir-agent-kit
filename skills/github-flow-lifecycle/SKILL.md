@@ -44,15 +44,19 @@ Before every tool invocation, enforce these invariants:
 1. **Branch Isolation Check:** Active local Git branch must **NEVER** be `main`, `master`, or a detached `HEAD` before modifying, staging, or committing files.
 2. **Docker-Free Native MCP Primary / Anti-Hallucination / Keyring Auth / Local-Git Boundary:**
    - Use **`github-mcp-server`** (lazy-loaded `mimir-agent-kit_github` via `call_mcp_tool`, or global `github`; `89` model-visible tools / `90` `tools/list` entries in `v2.3.0`) as primary for remote GitHub operations. `scripts/github_mcp_launcher.py` caches the SHA-256-verified `v2.3.0` binary in `${PLUGIN_DATA}` on Linux and macOS, reads `gh auth token --hostname github.com` from the OS keyring (`jamielapointe` + `Panoptic-Huginn`, zero PATs on disk), and enforces dual `--features=mcp_apps_disable_form_deferral` + `GITHUB_FEATURES=mcp_apps_disable_form_deferral`.
+
    - **No MCP App Form Hallucination & Autonomous `--refresh-live` Self-Healing:** Antigravity `2.34.0+` advertises `io.modelcontextprotocol/ui` during `initialize`, but because `mimir-agent-kit_github` is lazy-loaded via the generic `call_mcp_tool` wrapper (stripping `_meta.ui.resourceUri`) and `github-mcp-server` sets `isError: true` on deferred stubs, **no interactive MCP App form is EVER rendered in chat**. **NEVER** claim a PR/Issue form was shown or ask the user to click "Submit" if `issue_write`, `create_pull_request`, or `update_pull_request` returns `"An interactive form has been shown to the user..."`. That error proves a stale pre-update `stdio` process lacks `--features=mcp_apps_disable_form_deferral`; immediately run:
 
      ```bash
-     uv run --isolated --no-project --python '>=3.15' python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
+     pixi run --frozen --manifest-path ~/.gemini/config/plugins/mimir-agent-kit/pixi.toml -x python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
      ```
 
      (or workspace `${PLUGIN_ROOT}/scripts/github_mcp_launcher.py --refresh-live`, calling `RefreshMcpServers` on loopback `${ANTIGRAVITY_LS_ADDRESS}` and verifying `MCP_SERVER_STATUS_READY`), and **immediately retry** the `mimir-agent-kit_github` call! Inside a separate `antigravity-ide` (`agy --hub`) window where `ANTIGRAVITY_LS_ADDRESS` is unavailable, fall back to permitted `gh` CLI (`--body-file -`) or ask the user to run **Developer: Reload Window** — **never** mention a Submit button.
+
    - **Multi-Agent (`/swarm` & Subagent) MCP Routing:** Native `/swarm` workers (`swarm{action: "add"}`) lack `call_mcp_tool` (`server mimir-agent-kit_github is not allowed in this context`); **only the Coordinator** holds MCP access and executes Stage 1, Stage 4, and Stage 5 `mimir-agent-kit_github` calls while workers run local edits, builds, and Stage 3 CI (posting payloads to `@coordinator` rather than bypassing MCP via `gh issue/pr create`). Give concurrent editing workers `workspace: "share"` (or `"branch"`) and merge onto `<type>/<ISSUE_NUMBER>-<short-kebab-slug>` before `kill` (verifiers/readers keep `inherit`). Subagents require `TypeName: "self"` or `EnableMCPTools: true`.
+
    - **Partner & Cloud-Sandbox CLI (`gh` CLI):** Use `gh` CLI (`--body-file -` single-quoted heredocs) for GraphQL/REST endpoints not modeled by MCP, the two >64-char excluded tools, or Cloud Remote Agents where local stdio servers do not run (see [references/gh-cli-fallback.md](references/gh-cli-fallback.md)). If `gh auth status` reports logged out, halt and ask the user to run `gh auth login --hostname github.com`.
+
    - Use **local workspace file tools and local `git` CLI** for all edits, `git add`, `git commit`, and `git push`. **NEVER** use remote file-mutation tools (`create_or_update_file`, `push_files`, `delete_file` — excluded in `mcp_config.json`), which bypass `.pre-commit-config.yaml` and local CI.
 3. **Verification-Before-Commit:** Never run `git commit` (and never pass `--no-verify` or `-n`) until the full local CI suite matching local tooling and `.github/workflows/*.yml` PR checks exits `0` on the current working tree.
 4. **No Autonomous Merge:** Unless the user explicitly asks you to merge the Pull Request, stop once the PR is open, review threads are resolved, and remote GitHub CI checks report `SUCCESS` (`conclusion == "success"`). Autonomous merging to `main` is strictly forbidden.
@@ -122,7 +126,9 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
      ```
 
    - **Option B (Remote `create_branch` + Local Checkout):** Call `create_branch` (`branch: "<type>/<ISSUE_NUMBER>-<short-kebab-slug>"`, `from_branch: "main"`), then `git fetch origin && git checkout -b "<type>/<ISSUE_NUMBER>-<short-kebab-slug>" "origin/<type>/<ISSUE_NUMBER>-<short-kebab-slug>"`.
+
    - **Option C (`gh issue develop`):** `gh issue develop <ISSUE_NUMBER> -R "<owner>/<repo>" --checkout --name "<type>/<ISSUE_NUMBER>-<short-kebab-slug>"` (`Closes #<ISSUE_NUMBER>` in the PR body also auto-links).
+
 3. **Verify Branch Isolation Invariant:** Run `git branch --show-current` and **abort immediately** if `main`, `master`, or empty.
 
 ---
@@ -130,11 +136,13 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
 ### Stage 3: Implementation & Mandatory Pre-Commit Local CI Gate
 
 1. **Implement Scoped Changes & Tests:** Adhere to `AGENTS.md` and language skills (`/python-pro`, `/go-pro`, `/rust-pro`, `/cmake-pro`, `/c-pro`, `/cpp-pro`, `/ada-spark-pro`, `/marimo-pro`), adding unit/integration tests for new behavior or fixes.
+
 2. **Inspect `.github/workflows/*.yml` for PR Job Parity:** Check every workflow triggered by `pull_request` (e.g., `ci.yml`).
+
 3. **Execute the Full Local CI Pipeline BEFORE `git commit`:**
    Run all applicable checks until every step exits `0` cleanly without further formatter diffs (full table in [references/local-ci-matrix.md](references/local-ci-matrix.md)):
 
-   - **Antigravity Plugin (`scripts/ci/run_local_ci.sh`):** `./scripts/ci/run_local_ci.sh` (plus `uv run rumdl check --no-exclude skills/<changed-skill>` when editing `skills/`)
+   - **Antigravity Plugin (`scripts/ci/run_local_ci.sh`):** `./scripts/ci/run_local_ci.sh` (plus `pixi run rumdl check --no-exclude skills/<changed-skill>` when editing `skills/`)
    - **Pixi / Python / Cross-Ecosystem (`pixi.lock`):** `pixi run prek run --all-files --show-diff-on-failure` (or `pre-commit`), `pixi run ruff check` & `ruff format --check`, `pixi run basedpyright` & `ty check`, `pixi run pytest`, `pixi run build` (if defined)
    - **Pure `uv` Python (`uv.lock`):** `uv run prek run --all-files`, `uv run ruff check .` & `ruff format --check .`, `uv run basedpyright` & `uv run ty check`, `uv run deptry .`, `uv run pip-audit`, `uv run pytest`
    - **C/C++23 (`CMakePresets.json`), Rust (`Cargo.toml`), SPARK Ada (`alire.toml`), Node, Go, Docs:** Run configured format/lint/proof/test workflows per [references/local-ci-matrix.md](references/local-ci-matrix.md).
@@ -146,6 +154,7 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
 1. **Workspace, DVC & Secret Hygiene Audit:**
    - Verify via `git status` and `git diff` that zero scratch files, build artifacts (`dist/`, `build/`), or secrets (`.env`, `.dvc/config.local`) are staged.
    - In DVC repositories (`heimdall-astro`), never stage raw data (`data/latest/`, `data/baseline/*.zarr`, `*.html`); if `data/baseline.dvc` changed, confirm `pixi run dvc push` completed first.
+
 2. **Stage and Commit Verified Changes (Never Use `--no-verify`):**
 
    ```bash
@@ -154,9 +163,12 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
    ```
 
    Keep subjects under 72 chars with a multi-bullet **what/why** body for squash-merges.
+
 3. **Push Branch to Remote:** `git push -u origin HEAD`
+
 4. **Create or Update Pull Request via `github-mcp-server`:**
    - Check `.github/pull_request_template.md` (or `.github/PULL_REQUEST_TEMPLATE/`) and `list_pull_requests` (`owner`, `repo`, `head: "<head-owner>:<branch-name>"`, `state: "open"`, `fields: ["number","title","state","html_url","head"]`).
+
    - Call `create_pull_request` (or `update_pull_request` if open) with `owner`/`repo` from `origin`, `title: "<type>(<scope>): <concise summary> (#<ISSUE_NUMBER>)"`, `head: "<branch-name>"` (`"<fork-owner>:<branch>"` only for cross-fork PRs), `base: "main"`, `draft: false` (unless requested), and `body` listing only checks actually executed:
 
      ```markdown

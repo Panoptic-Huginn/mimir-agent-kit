@@ -15,13 +15,15 @@ In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `
    - Agents MUST **NEVER** claim an interactive PR or Issue form was shown/rendered in chat and MUST **NEVER** ask the user to review or click "Submit" if `issue_write`, `create_pull_request`, or `update_pull_request` ever returns `"An interactive form has been shown to the user..."`.
 3. **Mandatory Autonomous `--refresh-live` Self-Healing:**
    - Receiving `"An interactive form has been shown to the user..."` proves the running `mimir-agent-kit_github` `stdio` process predates a `git pull` / `mcp_config.json` update (since `github_mcp_launcher.py` `os.execve`s into `github-mcp-server` at spawn and evaluates feature flags once at startup).
+
    - Instead of halting or mentioning a form, **immediately** hot-reload the live MCP server:
 
      ```bash
-     uv run --isolated --no-project --python '>=3.15' python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
+     pixi run --frozen --manifest-path ~/.gemini/config/plugins/mimir-agent-kit/pixi.toml -x python ~/.gemini/config/plugins/mimir-agent-kit/scripts/github_mcp_launcher.py --refresh-live
      ```
 
      (or workspace `${PLUGIN_ROOT}/scripts/github_mcp_launcher.py --refresh-live`, which `POST`s `RefreshMcpServers` on loopback `${ANTIGRAVITY_LS_ADDRESS}`, polls `GetMcpServerStates` until `MCP_SERVER_STATUS_READY` with `mcp_apps_disable_form_deferral` active, and regenerates `~/.gemini/antigravity/mcp/mimir-agent-kit_github/*.json`), then **immediately retry** the `mimir-agent-kit_github` MCP call!
+
    - **Separate `antigravity-ide` (`agy --hub`) Windows:** Each open Antigravity IDE window runs its own `agy --hub` Language Server whose CSRF token is not exported to other processes. If `ANTIGRAVITY_LS_ADDRESS` is unavailable in that environment, fall back to permitted `gh` CLI (`gh issue create/edit` or `gh pr create/edit` with `--body-file - <<'EOF'`) or ask the user to run **Developer: Reload Window** (or restart `mimir-agent-kit_github` under **MCP Servers**) — **never** mention a Submit button.
 
 ---
@@ -36,6 +38,7 @@ In Google Antigravity `2.34.0+`, `mimir-agent-kit_github` (`github-mcp-server` `
    - Custom subagents (`define_subagent`) require `EnableMCPTools: true` (or `invoke_subagent(TypeName: "self")`) to call `mimir-agent-kit_github`.
 3. **Query rulesets at `level: "repository"` during PR workflows:**
    - `repository_ruleset_read(level: "repository", method: "get_rules_for_branch", owner: "<owner>", repo: "<repo>", branch: "main")` works with baseline `gh` OAuth scopes (`repo`, `read:org`) and evaluates org-inherited rulesets automatically.
+
    - `level: "organization"` calls `GET /orgs/<org>/rulesets`, which requires `admin:org` (returns `404` otherwise). Security alert tools (`list_dependabot_alerts`, `update_dependabot_alert`, `list_code_scanning_alerts`, `update_code_scanning_alert`, `list_secret_scanning_alerts`, `update_secret_scanning_alert`) challenge for `security_events` (or `repo`). Unlock all non-code scopes once per workstation with:
 
      ```bash

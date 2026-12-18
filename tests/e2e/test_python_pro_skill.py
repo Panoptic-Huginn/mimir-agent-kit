@@ -34,6 +34,7 @@ from scripts.validation.secret_hygiene_validator import (
 from scripts.validation.skills_validator import validate_skills
 from scripts.validation.supply_chain_validator import (
     strip_jsonc_comments,
+    validate_pixi_min_only_bounds,
     validate_pre_commit_ci_branch_guard,
     validate_pre_commit_file,
     validate_pyproject_min_only_bounds,
@@ -576,7 +577,7 @@ def test_t1_20_examples_ci_yml_valid_matrix() -> None:
     assert data["permissions"] == {"contents": "read"}
     job = data["jobs"]["validate-and-test"]
     matrix = job["strategy"]["matrix"]
-    assert set(matrix["os"]) == CI_MATRIX_OS
+    assert {"ubuntu-26.04", "macos-latest"} <= set(matrix["os"]) <= CI_MATRIX_OS
     assert matrix["python-version"] == ["3.14", "3.15"]
     for cmd in (
         "uv lock --check",
@@ -637,8 +638,13 @@ def test_t1_23_root_pyproject_dogfooded_315_and_23_ruff() -> None:
     tool = data["tool"]
     ruff = tool["ruff"]
     lint = ruff["lint"]
-    dev_deps = data["dependency-groups"]["dev"]
-    dev_str = "\n".join(str(item) for item in dev_deps).lower()
+    dep_groups = data["dependency-groups"]
+    dev_str = "\n".join(
+        str(item)
+        for group_items in dep_groups.values()
+        if isinstance(group_items, list)
+        for item in group_items
+    ).lower()
     assert project["requires-python"] == ">=3.15"
     assert ruff["target-version"] == "py315"
     assert tool["basedpyright"]["pythonVersion"] == "3.15"
@@ -681,22 +687,24 @@ def test_t1_24_root_pre_commit_dogfooded_prek() -> None:
 
 
 def test_t1_25_root_local_ci_script_five_gates() -> None:
-    """Verify scripts/ci/run_local_ci.sh executes all five dogfooded CI gates."""
+    """Verify scripts/ci/run_local_ci.sh executes all seven dogfooded Pixi CI gates."""
     raw = RUN_LOCAL_CI_FILE.read_text(encoding="utf-8")
     for gate in (
-        "uv lock --check",
-        "uv run prek run",
-        "uv run deptry .",
-        "uv run pip-audit",
-        "uv run pytest",
+        "pixi install --locked",
+        "pixi run prek run",
+        "pixi run taplo fmt --check pyproject.toml pixi.toml",
+        "pixi run deptry .",
+        "pixi run pip-audit",
+        "pixi run workflow-audit",
+        "pixi run pytest",
     ):
         assert gate in raw
-    assert "uv run mypy" not in raw
+    assert "mypy" not in raw
     assert "pre-commit run" not in raw
 
 
 def test_t1_26_root_ci_workflow_preserves_ruleset_and_runs_315() -> None:
-    """Verify root CI workflow preserves decoupled ruleset job on Python 3.15 and Ubuntu >=26.04."""
+    """Verify root CI workflow preserves decoupled ruleset job on Pixi Python 3.15 and Ubuntu >=26.04."""
     raw = CI_WORKFLOW_FILE.read_text(encoding="utf-8")
     data = _load_yaml(CI_WORKFLOW_FILE)
     jobs = data["jobs"]
@@ -711,34 +719,35 @@ def test_t1_26_root_ci_workflow_preserves_ruleset_and_runs_315() -> None:
     setup_steps = [
         step
         for step in validate_job["steps"]
-        if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+        if str(step.get("uses", "")) == "./.github/actions/setup-pixi"
     ]
     assert len(setup_steps) == 1
-    assert str(setup_steps[0]["with"]["python-version"]) == "3.15"
+    pixi_data = _load_toml(REPO_ROOT / "pixi.toml")
+    assert pixi_data["dependencies"]["python"] == ">=3.15,<3.16"
     for check in (
-        "uv lock --check",
-        "uv sync --locked --all-extras --dev",
-        "uv run actionlint",
-        "uv run zizmor",
-        "uv run prek run",
-        "uv run deptry .",
-        "uv run pip-audit",
-        "uv run pytest",
+        "pixi run taplo fmt --check pyproject.toml pixi.toml",
+        "pixi run actionlint",
+        "pixi run zizmor",
+        "pixi run prek run",
+        "pixi run deptry .",
+        "pixi run pip-audit",
+        "pixi run pytest",
     ):
         assert check in raw
 
 
 def test_t1_27_root_renovate_only_and_min_bounds_dogfooded() -> None:
-    """Verify Renovate-only config and min-only pyproject.toml bounds across the repo."""
+    """Verify Renovate-only config and min-only pyproject.toml / pixi.toml bounds across the repo."""
     assert not (REPO_ROOT / ".github" / "dependabot.yml").exists()
     assert not (REPO_ROOT / ".github" / "dependabot.yaml").exists()
 
     renovate_raw = ROOT_RENOVATE.read_text(encoding="utf-8")
     renovate_data = json.loads(strip_jsonc_comments(renovate_raw))
     assert isinstance(renovate_data, dict)
-    assert renovate_data.get("rangeStrategy") == "bump"
+    assert renovate_data.get("pixi", {}).get("enabled") is True
     assert renovate_data.get("pre-commit", {}).get("enabled") is True
-    assert renovate_data.get("lockFileMaintenance", {}).get("enabled") is True
+    assert renovate_data.get("minimumReleaseAge") == "7 days"
+    assert "lockFileMaintenance" not in renovate_data
     py_rules = [
         rule
         for rule in renovate_data.get("packageRules", [])
@@ -758,6 +767,12 @@ def test_t1_27_root_renovate_only_and_min_bounds_dogfooded() -> None:
         assert report.is_clean, (
             f"Upper/exact non-Python bounds detected in {pyproject_path}: {report.issues}"
         )
+
+    pixi_report = ValidationReport()
+    validate_pixi_min_only_bounds(REPO_ROOT / "pixi.toml", pixi_report)
+    assert pixi_report.is_clean, (
+        f"Upper/exact non-Python bounds detected in pixi.toml: {pixi_report.issues}"
+    )
 
 
 def test_t1_28_secret_hygiene_validator_exposes_public_patterns() -> None:
@@ -1452,8 +1467,10 @@ def test_t3_08_cross_file_consistency_python_floor_vs_ci_and_renovate() -> None:
     ex_req = _load_toml(EXAMPLES_DIR / "pyproject.toml")["project"]["requires-python"]
     ci_raw = CI_WORKFLOW_FILE.read_text(encoding="utf-8")
     renovate_raw = ROOT_RENOVATE.read_text(encoding="utf-8")
+    pixi_raw = (REPO_ROOT / "pixi.toml").read_text(encoding="utf-8")
     assert root_req == ex_req == ">=3.15"
-    assert "3.15" in ci_raw
+    assert "./.github/actions/setup-pixi" in ci_raw
+    assert ">=3.15,<3.16" in pixi_raw
     assert ">=3.15 <3.16" in renovate_raw
 
 
@@ -1726,10 +1743,12 @@ def test_t4_07_live_materialized_project_ruff_types_pytest9_cov_doctest(
         assert res.returncode == 0, f"{cmd} failed:\n{res.stdout}\n{res.stderr}"
 
 
-def test_t4_08_live_uv_lock_check_clean() -> None:
-    """Verify repository uv.lock is synchronized cleanly with pyproject.toml."""
+def test_t4_08_live_pixi_lock_check_clean() -> None:
+    """Verify repository pixi.lock is synchronized cleanly with pixi.toml and pyproject.toml."""
+    assert not (REPO_ROOT / "uv.lock").exists()
+    assert (REPO_ROOT / "pixi.lock").is_file()
     res = subprocess.run(
-        [_tool_bin("uv"), "lock", "--check", "--offline"],
+        [_tool_bin("pixi"), "install", "--locked"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,

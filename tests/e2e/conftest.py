@@ -82,9 +82,9 @@ REJECTED_HEIMDALL_HOOKS: set[str] = {
 }
 
 RULESET_STATUS_CHECK_NAME: str = "Validate & Test (${{ matrix.platform }})"
-CI_MATRIX_PLATFORMS: set[str] = {"linux", "macos"}
-CI_MATRIX_OS: set[str] = {"ubuntu-26.04", "macos-latest"}
-_UBUNTU_VERSION_RE: re.Pattern[str] = re.compile(r"^ubuntu-(\d+)\.(\d+)$")
+CI_MATRIX_PLATFORMS: set[str] = {"linux", "linux-arm64", "macos"}
+CI_MATRIX_OS: set[str] = {"ubuntu-26.04", "ubuntu-26.04-arm", "macos-latest"}
+_UBUNTU_VERSION_RE: re.Pattern[str] = re.compile(r"^ubuntu-(\d+)\.(\d+)(?:-arm)?$")
 
 
 def is_supported_ubuntu_runner(label: str) -> bool:
@@ -760,12 +760,12 @@ def oracle_validate_pre_commit_config(
         return issues
 
     discovered_hooks: set[str] = set()
-    found_pixi: bool = False
+    found_uv_run: bool = False
+    found_pixi_run: bool = False
 
     for repo_entry in repos:
         if not isinstance(repo_entry, dict):
             continue
-        repo_url = repo_entry.get("repo", "")
         hooks = repo_entry.get("hooks", [])
         for h in hooks:
             if not isinstance(h, dict):
@@ -773,8 +773,10 @@ def oracle_validate_pre_commit_config(
             h_id = h.get("id", "")
             discovered_hooks.add(h_id)
             entry = str(h.get("entry", ""))
-            if "pixi" in entry.lower() or "pixi" in repo_url.lower():
-                found_pixi = True
+            if re.search(r"\buv\s+run\b", entry, re.IGNORECASE):
+                found_uv_run = True
+            if re.search(r"\bpixi\s+run\b", entry, re.IGNORECASE):
+                found_pixi_run = True
 
             if h_id in REJECTED_HEIMDALL_HOOKS:
                 issues.append(
@@ -786,11 +788,21 @@ def oracle_validate_pre_commit_config(
                     )
                 )
 
-    if found_pixi:
+    is_skill_example = "examples" in path.parts
+    if is_skill_example and found_uv_run and found_pixi_run:
         issues.append(
             ValidationIssue(
                 code="PC003",
-                message="Pre-commit configuration references pixi in pure uv repository",
+                message="Example pre-commit configuration mixes uv run and pixi run",
+                severity=Severity.ERROR,
+                path=path,
+            )
+        )
+    elif not is_skill_example and found_uv_run:
+        issues.append(
+            ValidationIssue(
+                code="PC003",
+                message="Pre-commit configuration references uv run in Pixi-managed repository",
                 severity=Severity.ERROR,
                 path=path,
             )
@@ -882,7 +894,7 @@ def tmp_agentic_workspace(tmp_path: Path) -> Path:
     mcp_data = {
         "mcpServers": {
             "mock-server": {
-                "command": "uv",
+                "command": "pixi",
                 "args": ["run", "echo", "hello"],
                 "env": {"TEST_VAR": "${TEST_VAR}"},
                 "variables": [

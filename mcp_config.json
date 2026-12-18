@@ -1,13 +1,13 @@
 {
   "mcpServers": {
     "github": {
-      "command": "uv",
+      "command": "pixi",
       "args": [
         "run",
-        "--isolated",
-        "--no-project",
-        "--python",
-        ">=3.15",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
         "python",
         "${PLUGIN_ROOT}/scripts/github_mcp_launcher.py",
         "--cache-dir",
@@ -22,15 +22,13 @@
       }
     },
     "academic-mcp": {
-      "command": "uv",
+      "command": "pixi",
       "args": [
         "run",
-        "--isolated",
-        "--no-project",
-        "--python",
-        ">=3.15",
-        "--with",
-        "mcp==2.3.0",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
         "python",
         "${PLUGIN_ROOT}/scripts/academic_mcp_server.py",
         "--db",
@@ -45,28 +43,38 @@
       ]
     },
     "arxiv": {
-      "command": "uvx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "uvx",
         "mcp-arxiv==0.1.0"
       ]
     },
     "europe-pmc": {
-      "command": "npx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "npx",
         "-y",
         "@cyanheads/pubmed-mcp-server@2.12.4"
       ]
     },
     "nasa_ads": {
-      "command": "uv",
+      "command": "pixi",
       "args": [
         "run",
-        "--isolated",
-        "--no-project",
-        "--python",
-        ">=3.15",
-        "--with",
-        "mcp==2.3.0",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
         "python",
         "${PLUGIN_ROOT}/scripts/nasa_ads_mcp_server.py"
       ],
@@ -83,8 +91,14 @@
       ]
     },
     "zotero": {
-      "command": "uvx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "uvx",
         "zotero-mcp-server==0.17.4"
       ],
       "env": {
@@ -107,8 +121,14 @@
       ]
     },
     "workspace": {
-      "command": "uvx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "uvx",
         "workspace-mcp==2.7.1",
         "--single-user"
       ],
@@ -138,14 +158,26 @@
       ]
     },
     "time": {
-      "command": "uvx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "uvx",
         "mcp-server-time==2026.11.27"
       ]
     },
     "gemini-notebook": {
-      "command": "uvx",
+      "command": "pixi",
       "args": [
+        "run",
+        "--frozen",
+        "--manifest-path",
+        "${PLUGIN_ROOT}/pixi.toml",
+        "-x",
+        "uvx",
         "--from",
         "notebooklm-mcp-cli==0.16.10",
         "notebooklm-mcp"

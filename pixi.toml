@@ -1,0 +1,83 @@
+[workspace]
+name = "mimir-agent-kit"
+version = "1.0.0"
+description = "Cross-platform Google Antigravity plugin bundling custom systems engineering skills, GitHub Flow lifecycle rules, and portable research MCP servers."
+channels = ["conda-forge"]
+platforms = [
+  { name = "linux-64-glibc-2-39", subdir = "linux-64", glibc = "2.39" },
+  { name = "linux-aarch64-glibc-2-39", subdir = "linux-aarch64", glibc = "2.39" },
+  "osx-arm64",
+]
+requires-pixi = ">=0.85.0"
+# Enforce a 7-day supply-chain cooldown matching renovate.jsonc.
+exclude-newer = { cutoff = "7d" }
+pypi-exclude-newer = { cutoff = "7d" }
+
+[dependencies]
+python = ">=3.15,<3.16"
+pyyaml = ">=6.0.3"
+nodejs = ">=26.14.0"
+uv = ">=0.13.13"
+taplo = ">=0.10.0"
+actionlint = ">=1.7.12"
+
+[pypi-dependencies]
+mcp = ">=2.3.0"
+
+[feature.dev.pypi-dependencies]
+# Lint
+ruff = ">=0.17.6"
+rumdl = ">=0.3.11"
+# Typecheck
+basedpyright = ">=1.40.2"
+ty = ">=1.2.0"
+types-pyyaml = ">=6.0.12.20261206"
+# Test
+hypothesis = ">=6.170.32"
+pytest = ">=9.2.0"
+pytest-cov = ">=7.1.0"
+pytest-randomly = ">=5.1.0"
+# Security & dependency audit
+deptry = ">=0.25.1"
+pip-audit = ">=2.10.1"
+zizmor = ">=1.33.1"
+# Development & agentic workflows
+prek = ">=0.6.1"
+
+[environments]
+default = { features = ["dev"], solve-group = "default" }
+dev = { features = ["dev"], solve-group = "default" }
+
+[tasks]
+# --- QA, Linting, Formatting & Type Checking ---
+lint = "ruff check"
+lint-fix = "ruff check --fix --exit-non-zero-on-fix"
+format = "ruff format"
+format-check = "ruff format --check"
+toml-fmt = "taplo fmt pyproject.toml pixi.toml"
+toml-check = "taplo fmt --check pyproject.toml pixi.toml"
+markdown-check = "rumdl check ."
+markdown-fmt = "rumdl fmt ."
+basedpyright = "\"$CONDA_PREFIX/bin/basedpyright\" --pythonpath \"$CONDA_PREFIX/bin/python\""
+typecheck = "\"$CONDA_PREFIX/bin/basedpyright\" --pythonpath \"$CONDA_PREFIX/bin/python\" && ty check"
+deptry-check = "deptry ."
+audit = "deptry . && pip-audit"
+workflow-audit = "actionlint && zizmor --strict-collection --min-severity=low .github/"
+validate-settings = "python scripts/validate_agentic_settings.py --strict"
+snapshot-mcp-tools = "python scripts/ci/snapshot_mcp_tools.py"
+prek = "prek"
+prek-run = "prek run --all-files --show-diff-on-failure"
+
+# --- Testing ---
+test = "pytest"
+check = { depends-on = [
+  "lint",
+  "format-check",
+  "toml-check",
+  "markdown-check",
+  "typecheck",
+  "audit",
+  "workflow-audit",
+  "validate-settings",
+  "test",
+] }

@@ -24,6 +24,14 @@ PIXI_IN_MIMIR_PATTERN = re.compile(
     r"\b(?:pixi\s+(?:run|add|install|sync))\b",
     re.IGNORECASE,
 )
+UV_IN_PIXI_REPO_PATTERN = re.compile(
+    r"\b(?:uv\s+(?:run|add|sync|lock))\b",
+    re.IGNORECASE,
+)
+_PROHIBITION_CONTEXT_PATTERN = re.compile(
+    r"\b(?:no|never|forbidden|prohibit(?:ed)?|do\s+not|don\'?t)\b",
+    re.IGNORECASE,
+)
 
 
 def validate_prompts(
@@ -85,41 +93,56 @@ def validate_prompts(
                             )
 
     # 2. Check rules/AGENTS.md for PRM001, PRM002, PRM003
+    is_pixi_repo = (repo_root / "pixi.toml").is_file() or (
+        repo_root / "pixi.lock"
+    ).is_file()
     rules_agents = repo_root / "rules" / "AGENTS.md"
-    if rules_agents.is_file():
-        try:
-            content = rules_agents.read_text(encoding="utf-8")
-            for line_idx, line in enumerate(content.splitlines(), start=1):
-                # Check PRM002: Contradictory PR merge directives
-                if AUTONOMOUS_MERGE_PERMITTED_PATTERN.search(line) and not re.search(
-                    r"\b(?:no|never|forbidden|prohibit(?:ed)?)\b", line, re.IGNORECASE
-                ):
-                    report.add(
-                        code=ErrorCode.PRM002,
-                        message="Contradictory PR merge directive: autonomous PR merging is strictly prohibited.",
-                        severity=Severity.ERROR,
-                        path=rules_agents,
-                        line=line_idx,
-                        suggestion="Ensure prompts and rules mandate human review and prohibit autonomous PR merges.",
-                    )
+    if not rules_agents.is_file():
+        return
+    try:
+        content = rules_agents.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return
 
-                # Check PRM003: Prescribing pixi for commands in pure uv repo
-                if (
-                    PIXI_IN_MIMIR_PATTERN.search(line)
-                    and "pixi to uv" not in line.lower()
-                    and not re.search(
-                        r"\b(?:no|never|forbidden|prohibit(?:ed)?|do\s+not|don\'?t)\b",
-                        line,
-                        re.IGNORECASE,
-                    )
-                ):
-                    report.add(
-                        code=ErrorCode.PRM003,
-                        message="Rule prescribes pixi for repo commands in pure uv repository.",
-                        severity=Severity.ERROR,
-                        path=rules_agents,
-                        line=line_idx,
-                        suggestion="Translate command from pixi to uv.",
-                    )
-        except OSError, UnicodeDecodeError:
-            pass
+    for line_idx, line in enumerate(content.splitlines(), start=1):
+        # Check PRM002: Contradictory PR merge directives
+        if AUTONOMOUS_MERGE_PERMITTED_PATTERN.search(line) and not re.search(
+            r"\b(?:no|never|forbidden|prohibit(?:ed)?)\b", line, re.IGNORECASE
+        ):
+            report.add(
+                code=ErrorCode.PRM002,
+                message="Contradictory PR merge directive: autonomous PR merging is strictly prohibited.",
+                severity=Severity.ERROR,
+                path=rules_agents,
+                line=line_idx,
+                suggestion="Ensure prompts and rules mandate human review and prohibit autonomous PR merges.",
+            )
+
+        # Check PRM003: Toolchain mismatch between repository manifest and prescribed rule commands
+        if is_pixi_repo:
+            if (
+                UV_IN_PIXI_REPO_PATTERN.search(line)
+                and "uv to pixi" not in line.lower()
+                and not _PROHIBITION_CONTEXT_PATTERN.search(line)
+            ):
+                report.add(
+                    code=ErrorCode.PRM003,
+                    message="Rule prescribes uv for repo commands in Pixi-managed repository.",
+                    severity=Severity.ERROR,
+                    path=rules_agents,
+                    line=line_idx,
+                    suggestion="Translate command from uv to pixi.",
+                )
+        elif (
+            PIXI_IN_MIMIR_PATTERN.search(line)
+            and "pixi to uv" not in line.lower()
+            and not _PROHIBITION_CONTEXT_PATTERN.search(line)
+        ):
+            report.add(
+                code=ErrorCode.PRM003,
+                message="Rule prescribes pixi for repo commands in pure uv repository.",
+                severity=Severity.ERROR,
+                path=rules_agents,
+                line=line_idx,
+                suggestion="Translate command from pixi to uv.",
+            )

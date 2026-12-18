@@ -145,17 +145,21 @@ def test_t4_corrupt_rule_trigger_injection_rejection(tmp_path: Path) -> None:
 
 
 def test_t4_full_simulated_ci_pipeline_execution() -> None:
-    """Scenario 5: Full simulated CI pipeline execution across all verification gates."""
-    uv_bin = shutil.which("uv")
-    assert uv_bin is not None, "uv executable not found in PATH"
+    """Scenario 5: Full simulated CI pipeline execution across all Pixi verification gates."""
+    pixi_bin = shutil.which("pixi")
+    assert pixi_bin is not None, "pixi executable not found in PATH"
 
     pipeline_stages: list[tuple[str, list[str]]] = [
-        ("1. Lockfile synchronization check", [uv_bin, "lock", "--check"]),
-        ("2. Ruff linter check", [uv_bin, "run", "ruff", "check", "."]),
-        ("3. Ruff format check", [uv_bin, "run", "ruff", "format", "--check", "."]),
-        ("4a. Strict Basedpyright type check", [uv_bin, "run", "basedpyright"]),
-        ("4b. Astral ty type check", [uv_bin, "run", "ty", "check"]),
-        ("4c. Dependency hygiene check (deptry)", [uv_bin, "run", "deptry", "."]),
+        ("1. Lockfile synchronization check", [pixi_bin, "install", "--locked"]),
+        (
+            "2. TOML formatting check",
+            [pixi_bin, "run", "taplo", "fmt", "--check", "pyproject.toml", "pixi.toml"],
+        ),
+        ("3. Ruff linter check", [pixi_bin, "run", "ruff", "check", "."]),
+        ("4. Ruff format check", [pixi_bin, "run", "ruff", "format", "--check", "."]),
+        ("5a. Strict Basedpyright type check", [pixi_bin, "run", "basedpyright"]),
+        ("5b. Astral ty type check", [pixi_bin, "run", "ty", "check"]),
+        ("5c. Dependency hygiene check (deptry)", [pixi_bin, "run", "deptry", "."]),
     ]
 
     for stage_name, cmd in pipeline_stages:
@@ -170,12 +174,12 @@ def test_t4_full_simulated_ci_pipeline_execution() -> None:
             f"Pipeline stage {stage_name} failed: {res.stderr}\n{res.stdout}"
         )
 
-    # Stage 5: Comprehensive unit test suite execution
-    pytest_bin = shutil.which("pytest")
-    assert pytest_bin is not None, "pytest executable not found in PATH"
+    # Stage 6: Comprehensive unit test suite execution
     test_res = subprocess.run(
         [
-            pytest_bin,
+            pixi_bin,
+            "run",
+            "pytest",
             "tests/test_plugin_integrity.py",
             "tests/test_academic_mcp_server.py",
             "-v",

@@ -5,34 +5,38 @@ description = "Cross-platform Google Antigravity plugin bundling custom systems 
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.15"
-dependencies = [
-    "mcp>=2.3.0",
-]
+dependencies = ["mcp>=2.3.0"]
 
 [dependency-groups]
+lint = ["ruff>=0.17.6", "rumdl>=0.3.11", "taplo>=0.9.3"]
+typecheck = [
+  "basedpyright>=1.40.2",
+  "ty>=1.2.0",
+  "types-pyyaml>=6.0.12.20261206",
+]
+test = [
+  "hypothesis>=6.170.32",
+  "pytest>=9.2.0",
+  "pytest-cov>=7.1.0",
+  "pytest-randomly>=5.1.0",
+]
+security = [
+  "actionlint-py>=1.7.12.25",
+  "deptry>=0.25.1",
+  "pip-audit>=2.10.1",
+  "zizmor>=1.33.1",
+]
 dev = [
-    "actionlint-py>=1.7.12.25",
-    "basedpyright>=1.40.2",
-    "deptry>=0.25.1",
-    "hypothesis>=6.170.15",
-    "pip-audit>=2.10.1",
-    "prek>=0.5.11",
-    "pytest>=9.2.0",
-    "pytest-cov>=7.1.0",
-    "pytest-randomly>=5.1.0",
-    "pyyaml>=6.0.3",
-    "ruff>=0.17.5",
-    "rumdl>=0.3.4",
-    "ty>=0.0.105",
-    "types-pyyaml>=6.0.12.20261113",
-    "zizmor>=1.32.0",
+  { include-group = "lint" },
+  { include-group = "typecheck" },
+  { include-group = "test" },
+  { include-group = "security" },
+  "prek>=0.6.1",
+  "pyyaml>=6.0.3",
 ]
 
-[tool.uv]
-package = false
-
 [tool.ruff]
-exclude = [".agents", ".venv"]
+exclude = [".agents", ".git", ".pixi", ".venv", "build", "dist"]
 line-length = 88
 preview = true
 target-version = "py315"
@@ -47,29 +51,29 @@ skip-magic-trailing-comma = false
 dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 fixable = ["ALL"]
 select = [
-    "E",
-    "F",
-    "W",
-    "I",
-    "N",
-    "D",
-    "DOC",
-    "UP",
-    "B",
-    "SIM",
-    "C4",
-    "DTZ",
-    "PT",
-    "RUF",
-    "PERF",
-    "FURB",
-    "S",
-    "ANN",
-    "ASYNC",
-    "PTH",
-    "TID",
-    "TC",
-    "PL",
+  "E",
+  "F",
+  "W",
+  "I",
+  "N",
+  "D",
+  "DOC",
+  "UP",
+  "B",
+  "SIM",
+  "C4",
+  "DTZ",
+  "PT",
+  "RUF",
+  "PERF",
+  "FURB",
+  "S",
+  "ANN",
+  "ASYNC",
+  "PTH",
+  "TID",
+  "TC",
+  "PL",
 ]
 ignore = ["line-too-long"]
 
@@ -85,35 +89,35 @@ lines-after-imports = 2
 [tool.ruff.lint.per-file-ignores]
 "scripts/validate_agentic_settings.py" = ["module-import-not-at-top-of-file"]
 "scripts/validation/*.py" = [
-    "too-many-arguments",
-    "too-many-branches",
-    "too-many-locals",
-    "too-many-nested-blocks",
-    "too-many-positional-arguments",
-    "too-many-return-statements",
-    "too-many-statements",
+  "too-many-parameters",
+  "too-many-branches",
+  "too-many-locals",
+  "too-many-nested-blocks",
+  "too-many-positional-parameters",
+  "too-many-return-statements",
+  "too-many-statements",
 ]
 "skills/marimo-pro/examples/**" = [
-    "ANN",
-    "D",
-    "DOC",
-    "assert",
-    "import-outside-top-level",
-    "magic-value-comparison",
-    "too-many-arguments",
-    "too-many-locals",
-    "useless-expression",
+  "ANN",
+  "D",
+  "DOC",
+  "assert",
+  "import-outside-top-level",
+  "magic-value-comparison",
+  "too-many-parameters",
+  "too-many-locals",
+  "useless-expression",
 ]
 "tests/**" = [
-    "assert",
-    "import-outside-top-level",
-    "magic-value-comparison",
-    "start-process-with-partial-path",
-    "subprocess-without-shell-equals-true",
-    "suspicious-subprocess-import",
-    "too-many-branches",
-    "too-many-nested-blocks",
-    "undocumented-public-function",
+  "assert",
+  "import-outside-top-level",
+  "magic-value-comparison",
+  "start-process-with-partial-path",
+  "subprocess-without-shell-equals-true",
+  "suspicious-subprocess-import",
+  "too-many-branches",
+  "too-many-nested-blocks",
+  "undocumented-public-function",
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -135,6 +139,7 @@ extraPaths = ["."]
 reportPrivateUsage = false
 
 [tool.ty.environment]
+python = ".pixi/envs/default"
 python-version = "3.15"
 
 [tool.ty.src]
@@ -148,10 +153,10 @@ filterwarnings = ["error"]
 pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
-    "unit: fast isolated unit tests",
-    "integration: component and validator integration tests",
-    "regression: targeted bugfix regression tests",
-    "e2e: end-to-end repository and skill verification tests",
+  "unit: fast isolated unit tests",
+  "integration: component and validator integration tests",
+  "regression: targeted bugfix regression tests",
+  "e2e: end-to-end repository and skill verification tests",
 ]
 
 [tool.coverage.run]
@@ -163,14 +168,28 @@ show_missing = true
 skip_covered = false
 
 [tool.deptry]
-extend_exclude = ["skills", "tests"]
+extend_exclude = [".pixi", ".venv", "skills", "tests"]
+
+[tool.deptry.package_module_name_map]
+actionlint-py = "actionlint"
+pyyaml = "yaml"
+taplo = "taplo"
 
 [tool.deptry.per_rule_ignores]
-# pyyaml is invoked via `uv run` in dev/CI hooks rather than packaged as a wheel (package = false)
+# pyyaml is invoked via `pixi run` in dev/CI validators rather than packaged as a runtime dependency
 DEP004 = ["yaml"]
 
 [tool.rumdl]
-exclude = [".git", ".github", ".venv", "build", "dist", "node_modules", "skills"]
+exclude = [
+  ".git",
+  ".github",
+  ".pixi",
+  ".venv",
+  "build",
+  "dist",
+  "node_modules",
+  "skills",
+]
 flavor = "gfm"
 line-length = 9999
 respect-gitignore = true

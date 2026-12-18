@@ -4,7 +4,7 @@ Inspect the repository root and `.github/workflows/*.yml` (specifically `pull_re
 
 | Ecosystem / Build Files Detected | Required Local CI Commands (Run All Applicable) |
 | :--- | :--- |
-| **`scripts/ci/run_local_ci.sh` (Antigravity Plugin)** | `./scripts/ci/run_local_ci.sh` (`uv lock --check`, `prek run --all-files --show-diff-on-failure`, `deptry .`, `pip-audit`, `validate_agentic_settings.py --strict`, `pytest`) |
+| **`scripts/ci/run_local_ci.sh` (Antigravity Plugin)** | `./scripts/ci/run_local_ci.sh` (`pixi install --locked`, `prek run --all-files --show-diff-on-failure`, `taplo fmt --check pyproject.toml pixi.toml`, `deptry .`, `pip-audit`, `workflow-audit`, `validate_agentic_settings.py --strict`, `pytest`) |
 | **`pixi.lock` / `pixi.toml` / `[tool.pixi]`** (Pixi Python / Cross-Ecosystem, e.g., `heimdall-astro`) | `pixi run prek run --all-files --show-diff-on-failure` (or `pre-commit`); `pixi run ci-hygiene` (if defined); `pixi run ruff check` && `pixi run ruff format --check`; `pixi run basedpyright` / `ty check`; `pixi run pytest tests/unit` (or `pixi run test -m "not live_fire"`); `pixi run build` (if in `ci.yml`) |
 | **`pyproject.toml` + `uv.lock`** (Pure `uv` Python) | `uv run prek run --all-files`; `uv run ruff check .` && `uv run ruff format --check .`; `uv run basedpyright` && `uv run ty check`; `uv run deptry .`; `uv run pip-audit`; `uv run pytest`; `uv build` (if applicable) |
 | **`.pre-commit-config.yaml` / `lefthook.yml`** (Standalone) | `pre-commit run --all-files --show-diff-on-failure` or `lefthook run pre-commit` |

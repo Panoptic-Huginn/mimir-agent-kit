@@ -120,9 +120,9 @@ def test_f1_pre_commit_rejects_inapplicable_heimdall_hooks() -> None:
         )
 
 
-def test_f1_pre_commit_local_uv_hooks_configured() -> None:
-    """Verify pre-commit specification requires local Python hooks to run via uv run."""
-    sample_uv_hooks: dict[str, Any] = {
+def test_f1_pre_commit_local_pixi_hooks_configured() -> None:
+    """Verify pre-commit specification requires local Python hooks to run via pixi run."""
+    sample_pixi_hooks: dict[str, Any] = {
         "repos": [
             {
                 "repo": "local",
@@ -130,19 +130,19 @@ def test_f1_pre_commit_local_uv_hooks_configured() -> None:
                     {
                         "id": "ruff-check",
                         "name": "ruff check",
-                        "entry": "uv run ruff check",
+                        "entry": "pixi run ruff check",
                         "language": "system",
                     },
                     {
                         "id": "basedpyright",
                         "name": "basedpyright",
-                        "entry": "uv run basedpyright",
+                        "entry": "pixi run basedpyright",
                         "language": "system",
                     },
                     {
                         "id": "ty",
                         "name": "ty check",
-                        "entry": "uv run ty check",
+                        "entry": "pixi run ty check",
                         "language": "system",
                     },
                 ],
@@ -150,14 +150,14 @@ def test_f1_pre_commit_local_uv_hooks_configured() -> None:
         ]
     }
     issues = oracle_validate_pre_commit_config(
-        sample_uv_hooks, Path(".pre-commit-config.yaml")
+        sample_pixi_hooks, Path(".pre-commit-config.yaml")
     )
-    assert not issues, f"Valid uv run hooks should produce no issues, got: {issues}"
+    assert not issues, f"Valid pixi run hooks should produce no issues, got: {issues}"
 
 
-def test_f1_pre_commit_pure_uv_no_pixi() -> None:
-    """Verify pre-commit specification rejects any references to pixi."""
-    pixi_config: dict[str, Any] = {
+def test_f1_pre_commit_pure_pixi_no_uv_run() -> None:
+    """Verify pre-commit specification rejects legacy uv run hook entries."""
+    uv_config: dict[str, Any] = {
         "repos": [
             {
                 "repo": "local",
@@ -165,7 +165,7 @@ def test_f1_pre_commit_pure_uv_no_pixi() -> None:
                     {
                         "id": "typecheck",
                         "name": "typecheck",
-                        "entry": "pixi run typecheck",
+                        "entry": "uv run basedpyright",
                         "language": "system",
                     }
                 ],
@@ -173,10 +173,10 @@ def test_f1_pre_commit_pure_uv_no_pixi() -> None:
         ]
     }
     issues = oracle_validate_pre_commit_config(
-        pixi_config, Path(".pre-commit-config.yaml")
+        uv_config, Path(".pre-commit-config.yaml")
     )
     assert any(i.code == "PC003" for i in issues), (
-        "Pre-commit config with pixi must be rejected"
+        "Pre-commit config with uv run must be rejected"
     )
 
 
@@ -254,14 +254,18 @@ def test_f2_ci_workflow_ruleset_status_check_name() -> None:
     )
 
 
-def test_f2_ci_workflow_setup_uv_and_caching() -> None:
-    """Verify CI workflow uses astral-sh/setup-uv action with Python 3.15 and cache enabled."""
+def test_f2_ci_workflow_setup_pixi_and_caching() -> None:
+    """Verify CI workflow uses the local setup-pixi composite action backed by prefix-dev/setup-pixi."""
     content = CI_WORKFLOW_FILE.read_text(encoding="utf-8")
-    assert "astral-sh/setup-uv@" in content, (
-        "Workflow must use astral-sh/setup-uv action"
+    assert "./.github/actions/setup-pixi" in content, (
+        "Workflow must use ./.github/actions/setup-pixi composite action"
     )
-    assert "python-version: '3.15'" in content or 'python-version: "3.15"' in content
-    assert "enable-cache: true" in content
+    setup_pixi_action = REPO_ROOT / ".github" / "actions" / "setup-pixi" / "action.yml"
+    assert setup_pixi_action.is_file(), "Missing .github/actions/setup-pixi/action.yml"
+    action_text = setup_pixi_action.read_text(encoding="utf-8")
+    assert "prefix-dev/setup-pixi@" in action_text
+    assert "locked: true" in action_text
+    assert "cache: true" in action_text
 
 
 def test_f2_ci_workflow_concurrency_group() -> None:
@@ -655,10 +659,11 @@ def test_f8_prompt_tool_boundary_matrix() -> None:
     )
 
 
-def test_f8_prompt_pure_uv_environment() -> None:
-    """Verify repository safety rules do not prescribe pixi for mimir-agent-kit operations."""
+def test_f8_prompt_pixi_environment() -> None:
+    """Verify repository safety rules route plugin refresh through pixi and never prescribe uv.lock."""
     rules_text = (RULES_DIR / "AGENTS.md").read_text(encoding="utf-8")
-    assert "pixi.toml" not in rules_text
+    assert "pixi.toml" in rules_text
+    assert "uv.lock" not in rules_text
 
 
 def test_f8_prompt_cross_skill_links_resolve() -> None:
@@ -803,17 +808,19 @@ def test_f9_cli_subprocess_invocation_if_present() -> None:
 
 
 def test_f10_local_ci_lock_check_semantics() -> None:
-    """Verify uv lock --check passes on the current repository."""
-    uv_bin = shutil.which("uv")
-    assert uv_bin is not None, "uv executable not found in PATH"
+    """Verify single-lockfile Pixi workspace consistency passes on the current repository."""
+    assert not (REPO_ROOT / "uv.lock").exists(), "Legacy uv.lock must not exist"
+    assert (REPO_ROOT / "pixi.lock").is_file(), "pixi.lock must exist"
+    pixi_bin = shutil.which("pixi")
+    assert pixi_bin is not None, "pixi executable not found in PATH"
     res = subprocess.run(
-        [uv_bin, "lock", "--check"],
+        [pixi_bin, "install", "--locked"],
         capture_output=True,
         text=True,
         cwd=str(REPO_ROOT),
         check=False,
     )
-    assert res.returncode == 0, f"uv lock --check failed: {res.stderr}"
+    assert res.returncode == 0, f"pixi install --locked failed: {res.stderr}"
 
 
 def test_f10_local_ci_pre_commit_invocation_semantics() -> None:
@@ -885,20 +892,27 @@ def test_f11_all_workflows_sha_pinned_and_persist_credentials_false() -> None:
     """Verify all GitHub Actions workflows use 40-char commit SHAs and persist-credentials: false."""
     workflows_dir = REPO_ROOT / ".github" / "workflows"
     wf_files = sorted(workflows_dir.glob("*.yml"))
-    assert {p.name for p in wf_files} >= {"ci.yml", "scorecard.yml"}
+    assert {p.name for p in wf_files} >= {"ci.yml", "pixi-update.yml", "scorecard.yml"}
 
     sha_line_re = re.compile(
         r"^\s*(?:-\s*)?uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\s+#\s*v\d+"
     )
-    for wf_file in wf_files:
-        content = wf_file.read_text(encoding="utf-8")
+    local_action_line_re = re.compile(r"^\s*(?:-\s*)?uses:\s*\./")
+    action_files = sorted((REPO_ROOT / ".github" / "actions").rglob("action.y*ml"))
+    assert action_files, "Expected at least one composite action under .github/actions/"
+
+    for yaml_file in [*wf_files, *action_files]:
+        content = yaml_file.read_text(encoding="utf-8")
         for line in content.splitlines():
             if "uses:" in line and not line.lstrip().startswith("#"):
+                if local_action_line_re.match(line):
+                    continue
                 assert sha_line_re.match(line), (
-                    f"Unpinned or uncommented action in {wf_file.name}: {line}"
+                    f"Unpinned or uncommented action in {yaml_file.name}: {line}"
                 )
 
-        parsed = yaml.safe_load(content)
+    for wf_file in wf_files:
+        parsed = yaml.safe_load(wf_file.read_text(encoding="utf-8"))
         for job_cfg in parsed.get("jobs", {}).values():
             for step in job_cfg.get("steps", []):
                 uses_val = step.get("uses", "")
@@ -939,11 +953,11 @@ def test_f11_pre_commit_external_repos_sha_frozen_and_security_hooks_configured(
 
 
 def test_f11_actionlint_and_zizmor_pass_on_workflows() -> None:
-    """Verify actionlint and zizmor report zero findings across .github/workflows/."""
-    uv_bin = shutil.which("uv")
-    assert uv_bin is not None
+    """Verify actionlint and zizmor report zero findings across .github/."""
+    pixi_bin = shutil.which("pixi")
+    assert pixi_bin is not None
     res_lint = subprocess.run(
-        [uv_bin, "run", "actionlint"],
+        [pixi_bin, "run", "actionlint"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
@@ -955,12 +969,12 @@ def test_f11_actionlint_and_zizmor_pass_on_workflows() -> None:
 
     res_zizmor = subprocess.run(
         [
-            uv_bin,
+            pixi_bin,
             "run",
             "zizmor",
             "--strict-collection",
             "--min-severity=low",
-            ".github/workflows/",
+            ".github/",
         ],
         cwd=str(REPO_ROOT),
         capture_output=True,
@@ -989,7 +1003,10 @@ def test_f11_renovate_config_present_valid_and_dependabot_absent() -> None:
     assert "dependencyDashboard" not in renovate_data, (
         "Inherit dependencyDashboard from config:best-practices (#23)"
     )
-    assert renovate_data.get("rangeStrategy") == "bump"
+    assert renovate_data.get("pixi") == {"enabled": True}
+    assert renovate_data.get("pre-commit") == {"enabled": True}
+    assert renovate_data.get("minimumReleaseAge") == "7 days"
+    assert "lockFileMaintenance" not in renovate_data
     extends = renovate_data.get("extends", [])
     assert "config:best-practices" in extends
     assert "helpers:pinGitHubActionDigestsToSemver" in extends

@@ -45,7 +45,7 @@ from tests.e2e.conftest import (
 
 
 def test_t3_pre_commit_invokes_agentic_validation() -> None:
-    """Interaction 1: Pre-commit configuration invokes agentic validation via uv run."""
+    """Interaction 1: Pre-commit configuration invokes agentic validation via pixi run."""
     # Test specification model
     pre_commit_spec: dict[str, Any] = {
         "repos": [
@@ -54,8 +54,8 @@ def test_t3_pre_commit_invokes_agentic_validation() -> None:
                 "hooks": [
                     {
                         "id": "validate-agentic-settings",
-                        "name": "AntiGravity 2.29.0 Agentic Settings Validator",
-                        "entry": "uv run python scripts/validate_agentic_settings.py --strict",
+                        "name": "Antigravity Agentic Settings Validator",
+                        "entry": "pixi run python scripts/validate_agentic_settings.py --strict",
                         "language": "system",
                         "files": r"^(skills/|rules/|hooks\.json|mcp_config\.json|plugin\.json)",
                     }
@@ -64,7 +64,7 @@ def test_t3_pre_commit_invokes_agentic_validation() -> None:
         ]
     }
     hook = pre_commit_spec["repos"][0]["hooks"][0]
-    assert "uv run" in hook["entry"]
+    assert "pixi run" in hook["entry"]
     assert "scripts/validate_agentic_settings.py" in hook["entry"]
     assert hook["language"] == "system"
 
@@ -75,11 +75,13 @@ def test_t3_pre_commit_invokes_agentic_validation() -> None:
             for r in data.get("repos", [])
             for h in r.get("hooks", [])
         ]
-        assert any("validate_agentic_settings" in e for e in hook_entries)
+        assert any(
+            "pixi run" in e and "validate_agentic_settings" in e for e in hook_entries
+        )
 
 
 def test_t3_pre_commit_invokes_ruff_and_type_checkers() -> None:
-    """Interaction 2: Pre-commit configuration integrates ruff, basedpyright, and ty via uv run."""
+    """Interaction 2: Pre-commit configuration integrates ruff, taplo, basedpyright, and ty via pixi run."""
     sample_spec: dict[str, Any] = {
         "repos": [
             {
@@ -87,26 +89,32 @@ def test_t3_pre_commit_invokes_ruff_and_type_checkers() -> None:
                 "hooks": [
                     {
                         "id": "ruff-check",
-                        "entry": "uv run ruff check --fix",
+                        "entry": "pixi run ruff check --fix",
                         "language": "system",
                     },
                     {
                         "id": "ruff-format",
-                        "entry": "uv run ruff format",
+                        "entry": "pixi run ruff format",
+                        "language": "system",
+                    },
+                    {
+                        "id": "taplo-fmt",
+                        "entry": "pixi run taplo fmt --check",
                         "language": "system",
                     },
                     {
                         "id": "basedpyright",
-                        "entry": "uv run basedpyright",
+                        "entry": "pixi run basedpyright",
                         "language": "system",
                     },
-                    {"id": "ty", "entry": "uv run ty check", "language": "system"},
+                    {"id": "ty", "entry": "pixi run ty check", "language": "system"},
                 ],
             }
         ]
     }
     entries = [h["entry"] for h in sample_spec["repos"][0]["hooks"]]
     assert any("ruff check" in e for e in entries)
+    assert any("taplo fmt" in e for e in entries)
     assert any("basedpyright" in e for e in entries)
     assert any("ty check" in e for e in entries)
 
@@ -118,6 +126,7 @@ def test_t3_pre_commit_invokes_ruff_and_type_checkers() -> None:
             for h in r.get("hooks", [])
         ]
         assert any("ruff check" in e for e in pc_entries)
+        assert any("taplo fmt" in e for e in pc_entries)
         assert any("basedpyright" in e for e in pc_entries)
         assert any("ty check" in e for e in pc_entries)
 
@@ -176,14 +185,16 @@ def test_t3_multi_file_validation_mixed_skills_isolation(tmp_path: Path) -> None
 
 
 def test_t3_ci_workflow_runs_pre_commit_and_pytest() -> None:
-    """Interaction 5: CI workflow chains dependency sync, code checks, and pytest."""
+    """Interaction 5: CI workflow chains Pixi setup, prek checks, and pytest."""
     data = yaml.safe_load(CI_WORKFLOW_FILE.read_text(encoding="utf-8"))
     jobs = data.get("jobs", {})
     ci_job = jobs.get("validate-and-test", {})
     steps = ci_job.get("steps", [])
+    step_uses = [s.get("uses", "") for s in steps if "uses" in s]
     step_runs = [s.get("run", "") for s in steps if "run" in s]
 
-    assert any("uv sync" in s for s in step_runs), "CI must run uv sync"
+    assert any("setup-pixi" in u for u in step_uses), "CI must run setup-pixi"
+    assert any("prek run" in s for s in step_runs), "CI must run prek"
     assert any("pytest" in s for s in step_runs), "CI must run pytest"
 
 
@@ -234,18 +245,26 @@ def test_t3_hooks_matcher_aligns_with_mcp_tools() -> None:
 
 
 def test_t3_lockfile_sync_and_pyproject_dependencies() -> None:
-    """Interaction 9: Lockfile specifies declared pyproject.toml dev dependencies."""
-    lock_file = REPO_ROOT / "uv.lock"
-    assert lock_file.is_file(), "Missing uv.lock"
+    """Interaction 9: pixi.lock specifies declared Pixi and dev dependencies with zero uv.lock."""
+    assert not (REPO_ROOT / "uv.lock").exists(), "Legacy uv.lock must be absent"
+    lock_file = REPO_ROOT / "pixi.lock"
+    assert lock_file.is_file(), "Missing pixi.lock"
     lock_text = lock_file.read_text(encoding="utf-8")
-    assert 'name = "pytest"' in lock_text
-    assert 'name = "ruff"' in lock_text
-    assert 'name = "basedpyright"' in lock_text
-    assert 'name = "ty"' in lock_text
-    assert 'name = "prek"' in lock_text
-    assert 'name = "deptry"' in lock_text
-    assert 'name = "pip-audit"' in lock_text
-    assert 'name = "pyyaml"' in lock_text
+    for required_pkg in (
+        "pytest",
+        "ruff",
+        "basedpyright",
+        "ty",
+        "prek",
+        "deptry",
+        "pip-audit",
+        "pyyaml",
+        "taplo",
+        "actionlint",
+        "zizmor",
+        "mcp",
+    ):
+        assert required_pkg in lock_text, f"Missing {required_pkg} in pixi.lock"
 
 
 def test_t3_plugin_manifest_discovery_alignment() -> None:

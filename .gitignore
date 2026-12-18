@@ -1,4 +1,9 @@
-# Python & uv virtual environments / caches
+# Python, Pixi & virtual environments / caches
+.pixi/*
+!.pixi/config.toml
+uv.lock
+.direnv/
+.envrc.local
 .venv/
 __pycache__/
 *.py[codz]
