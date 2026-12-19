@@ -7,8 +7,10 @@ enumeration (`list_authors`) over a local SQLite FTS5 academic corpus database.
 
 Schema-compatible with `heimdall-astro`'s `academic_corpus.db` while running
 cleanly on any Ubuntu Linux or macOS machine without requiring a repository
-checkout. If the configured SQLite file does not yet exist, parent directories
-and the empty FTS5 schema are initialized automatically so MCP startup never fails.
+checkout. Existing on-disk databases open strictly read-only (`?mode=ro`) to
+preserve `DELETE` journal headers without `-wal`/`-shm` sidecars, missing paths
+serve an empty in-memory read-only FTS5 schema without touching disk, and open
+connections automatically hot-reconnect across atomic inode/mtime updates.
 """
 
 import argparse
@@ -20,6 +22,7 @@ import re
 import sqlite3
 import sys
 import threading
+import urllib.parse
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
@@ -36,8 +39,11 @@ DEFAULT_CORPUS_RELATIVE_PATH = (
     Path(".local") / "share" / "mimir-agent-kit" / "academic_corpus.db"
 )
 _UNEXPANDED_PLACEHOLDER_RE = re.compile(r"^\$\{[A-Za-z0-9_]+\}$")
+_SQLITE_HEADER_MAGIC = b"SQLite format 3\x00"
+_SQLITE_DELETE_VERSIONS = b"\x01\x01"
+_SQLITE_HEADER_PREFIX_BYTES = 20
 
-_SCHEMA_SQL: str = """
+CORPUS_SCHEMA_SQL: str = """
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
 
@@ -94,6 +100,7 @@ END;
 CREATE INDEX IF NOT EXISTS idx_papers_is_parsed ON papers(is_parsed);
 CREATE INDEX IF NOT EXISTS idx_chunks_paper_id ON chunks(paper_id);
 """
+_SCHEMA_SQL: str = CORPUS_SCHEMA_SQL
 
 _JOINED_FTS_SEARCH_SQL: str = """
 SELECT
@@ -199,37 +206,177 @@ def parse_authors_field(raw_text: str) -> list[str]:
 class StandaloneCorpusDB:
     """Thread-safe SQLite FTS5 wrapper for the academic paper corpus."""
 
-    def __init__(self, db_path: Path | str | None = None) -> None:
-        """Open (and initialize if needed) the SQLite academic corpus database.
+    def __init__(
+        self,
+        db_path: Path | str | None = None,
+        *,
+        read_only: bool | None = None,
+    ) -> None:
+        """Open (and initialize if writable) the SQLite academic corpus database.
+
+        When `read_only` is `None`, existing on-disk database files open strictly
+        read-only (`?mode=ro`) to preserve `DELETE` journal headers without creating
+        `-wal`/`-shm` sidecars, whereas `:memory:` and non-existent paths open in
+        auto-initializing read-write mode for standalone callers.
 
         Args:
             db_path: Path to SQLite database file, `':memory:'`, or `None` for default.
+            read_only: Explicit read-only toggle, or `None` to auto-detect from disk.
         """
         resolved = resolve_db_path(db_path)
-        self.is_memory = str(resolved) == ":memory:"
-        self.db_path = resolved
-        self.raw_path = ":memory:" if self.is_memory else str(resolved)
+        self.is_memory: bool = str(resolved) == ":memory:"
+        self.db_path: Path = resolved
+        self.raw_path: str = ":memory:" if self.is_memory else str(resolved)
         self._lock = threading.RLock()
+        self._closed: bool = False
+
+        initial_sig = self._stat_signature()
+        self.read_only: bool = (
+            (initial_sig is not None) if read_only is None else read_only
+        )
+        self._file_sig: tuple[int, int, int] | None = None
+        self._conn: sqlite3.Connection = self._create_connection(initial_sig)
+
+    @property
+    def file_signature(self) -> tuple[int, int, int] | None:
+        """Active `(st_ino, st_mtime_ns, st_size)` disk signature, if any."""
+        with self._lock:
+            return self._file_sig
+
+    def _stat_signature(self) -> tuple[int, int, int] | None:
+        """Return `(st_ino, st_mtime_ns, st_size)` for on-disk `db_path`, or `None`.
+
+        Returns:
+            Stat signature tuple when `db_path` exists on disk, otherwise `None`.
+        """
+        if self.is_memory:
+            return None
+        try:
+            st = self.db_path.stat()
+        except OSError:
+            return None
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+    def _open_readonly_memory_fallback(self) -> sqlite3.Connection:
+        """Create an in-memory FTS5 connection locked with `PRAGMA query_only = ON`.
+
+        Returns:
+            Initialized read-only `:memory:` SQLite connection.
+        """
+        conn = sqlite3.connect(
+            ":memory:",
+            timeout=5.0,
+            check_same_thread=False,
+        )
+        conn.row_factory = sqlite3.Row
+        conn.executescript(_SCHEMA_SQL)
+        conn.execute("PRAGMA query_only = ON;")
+        self._file_sig = None
+        return conn
+
+    def _create_connection(
+        self,
+        sig: tuple[int, int, int] | None,
+    ) -> sqlite3.Connection:
+        """Open and configure a SQLite connection matching `read_only` and disk state.
+
+        Args:
+            sig: Pre-fetched `(st_ino, st_mtime_ns, st_size)` signature, or `None`.
+
+        Returns:
+            Configured `sqlite3.Connection` instance.
+
+        Raises:
+            sqlite3.OperationalError: If an existing on-disk database cannot be opened.
+        """
+        if self.read_only:
+            if self.is_memory or sig is None:
+                return self._open_readonly_memory_fallback()
+
+            quoted_path = urllib.parse.quote(self.db_path.as_posix(), safe="/:")
+            ro_uri = f"file:{quoted_path}?mode=ro"
+            try:
+                conn = sqlite3.connect(
+                    ro_uri,
+                    timeout=5.0,
+                    check_same_thread=False,
+                    uri=True,
+                )
+            except sqlite3.OperationalError:
+                if not self.db_path.exists():
+                    return self._open_readonly_memory_fallback()
+                raise
+
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 5000;")
+            conn.execute("PRAGMA query_only = ON;")
+            self._file_sig = self._stat_signature() or sig
+            return conn
 
         if not self.is_memory:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
-        self._conn = sqlite3.connect(
+        conn = sqlite3.connect(
             self.raw_path,
             timeout=5.0,
             check_same_thread=False,
         )
-        self._conn.row_factory = sqlite3.Row
-        self._init_pragmas_and_schema()
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute("PRAGMA busy_timeout = 5000;")
+        if not self.is_memory:
+            conn.execute("PRAGMA journal_mode = WAL;")
+        conn.executescript(_SCHEMA_SQL)
+        self._file_sig = self._stat_signature()
+        return conn
 
-    def _init_pragmas_and_schema(self) -> None:
-        """Configure WAL/foreign-key pragmas and ensure tables/FTS5 triggers exist."""
+    def _cleanup_orphaned_wal_on_rw_inode_swap(self) -> None:
+        """Remove orphaned `-wal`/`-shm` sidecars when RW mode swaps onto a `DELETE` DB."""
+        try:
+            with self.db_path.open("rb") as fh:
+                header = fh.read(_SQLITE_HEADER_PREFIX_BYTES)
+        except OSError:
+            return
+        if (
+            len(header) == _SQLITE_HEADER_PREFIX_BYTES
+            and header[:16] == _SQLITE_HEADER_MAGIC
+            and header[18:20] == _SQLITE_DELETE_VERSIONS
+        ):
+            for suffix in ("-wal", "-shm"):
+                with contextlib.suppress(OSError):
+                    Path(f"{self.db_path}{suffix}").unlink(missing_ok=True)
+
+    def _ensure_fresh_connection(self) -> None:
+        """Reconnect when the on-disk SQLite file is created, modified, or replaced."""
         with self._lock:
-            self._conn.execute("PRAGMA foreign_keys = ON;")
-            self._conn.execute("PRAGMA busy_timeout = 5000;")
-            if not self.is_memory:
-                self._conn.execute("PRAGMA journal_mode = WAL;")
-            self._conn.executescript(_SCHEMA_SQL)
+            if self.is_memory or self._closed:
+                return
+            current_sig = self._stat_signature()
+            if self.read_only:
+                needs_reconnect = current_sig != self._file_sig
+            else:
+                needs_reconnect = (
+                    current_sig is not None
+                    and self._file_sig is not None
+                    and current_sig[0] != self._file_sig[0]
+                )
+            if not needs_reconnect:
+                return
+
+            previous_sig = self._file_sig
+            with contextlib.suppress(sqlite3.Error):
+                self._conn.close()
+            if not self.read_only and current_sig is not None:
+                self._cleanup_orphaned_wal_on_rw_inode_swap()
+                current_sig = self._stat_signature()
+            self._conn = self._create_connection(current_sig)
+            logger.info(
+                "Reconnected academic corpus DB (path=%s, read_only=%s, prev_sig=%s, new_sig=%s)",
+                self.db_path,
+                self.read_only,
+                previous_sig,
+                self._file_sig,
+            )
 
     def search_chunks(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
         """Search indexed chunks via FTS5 BM25 ranking with syntax-error fallback.
@@ -246,6 +393,7 @@ class StandaloneCorpusDB:
             return []
 
         with self._lock:
+            self._ensure_fresh_connection()
             try:
                 cursor = self._conn.execute(_JOINED_FTS_SEARCH_SQL, (trimmed, limit))
                 rows = cursor.fetchall()
@@ -306,6 +454,7 @@ class StandaloneCorpusDB:
             Chunk dictionary, or `{'error': ...}` if `chunk_id` does not exist.
         """
         with self._lock:
+            self._ensure_fresh_connection()
             cursor = self._conn.execute(_READ_CHUNK_SQL, (chunk_id,))
             row = cursor.fetchone()
 
@@ -337,6 +486,7 @@ class StandaloneCorpusDB:
             Sorted list of deduplicated author names.
         """
         with self._lock:
+            self._ensure_fresh_connection()
             cursor = self._conn.execute(_LIST_AUTHORS_SQL)
             raw_rows = cursor.fetchall()
 
@@ -350,6 +500,7 @@ class StandaloneCorpusDB:
     def close(self) -> None:
         """Close the underlying SQLite connection."""
         with self._lock:
+            self._closed = True
             self._conn.close()
 
     def __enter__(self) -> Self:
@@ -373,17 +524,20 @@ class StandaloneCorpusDB:
 def create_academic_mcp_server(
     db_path: Path | str | None = None,
     server_name: str = "academic-corpus",
+    *,
+    read_only: bool = True,
 ) -> tuple[MCPServer, StandaloneCorpusDB]:
     """Create and configure the Academic Corpus `MCPServer` and backing database.
 
     Args:
         db_path: Optional path to SQLite database (or `':memory:'` for tests).
         server_name: Identifier for the MCP server instance.
+        read_only: Open corpus in strict read-only mode (`?mode=ro` / `query_only`).
 
     Returns:
         Tuple of `(MCPServer, StandaloneCorpusDB)`.
     """
-    db = StandaloneCorpusDB(db_path)
+    db = StandaloneCorpusDB(db_path, read_only=read_only)
 
     app = MCPServer(
         name=server_name,
@@ -441,7 +595,7 @@ def main(argv: list[str] | None = None) -> None:
     """
     parser = argparse.ArgumentParser(
         prog="academic_mcp_server",
-        description="Standalone Academic Corpus MCP Server (SQLite FTS5)",
+        description="Standalone Read-Only Academic Corpus MCP Server (SQLite FTS5)",
     )
     parser.add_argument(
         "--db",
@@ -464,8 +618,13 @@ def main(argv: list[str] | None = None) -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    app, db = create_academic_mcp_server(db_path=args.db)
-    logger.info("Starting Academic Corpus MCP Server with db_path=%s", db.db_path)
+    app, db = create_academic_mcp_server(db_path=args.db, read_only=True)
+    logger.info(
+        "Starting Academic Corpus MCP Server (db_path=%s, read_only=%s, on_disk=%s)",
+        db.db_path,
+        db.read_only,
+        db.file_signature is not None,
+    )
     try:
         app.run(transport="stdio")
     finally:

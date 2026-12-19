@@ -38,7 +38,7 @@
         {
           "name": "ACADEMIC_CORPUS_DB_PATH",
           "title": "Academic Corpus SQLite DB Path",
-          "description": "Local path to your SQLite academic_corpus.db file (e.g., ~/development/heimdall-astro/data/papers/academic_corpus.db). Initialized automatically if absent."
+          "description": "Local path to your SQLite academic_corpus.db file (e.g., ~/development/heimdall-astro/data/papers/academic_corpus.db). Opened strictly read-only (?mode=ro) with automatic reconnect across rebuilds; serves an empty in-memory corpus if absent."
         }
       ]
     },
