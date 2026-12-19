@@ -124,7 +124,12 @@ lines-after-imports = 2
 convention = "google"
 
 [tool.basedpyright]
-include = ["scripts", "tests", "skills/python-pro/examples/pep723_script.py"]
+include = [
+  "scripts",
+  "tests",
+  "skills/python-pro/examples/pep723_script.py",
+  "skills/ada-spark-pro/scripts/audit_spark_proofs.py",
+]
 pythonVersion = "3.15"
 typeCheckingMode = "strict"
 # Dynamic yaml.safe_load() / json.loads() payloads resolve nested values as Unknown
@@ -143,7 +148,12 @@ python = ".pixi/envs/default"
 python-version = "3.15"
 
 [tool.ty.src]
-include = ["scripts", "tests", "skills/python-pro/examples/pep723_script.py"]
+include = [
+  "scripts",
+  "tests",
+  "skills/python-pro/examples/pep723_script.py",
+  "skills/ada-spark-pro/scripts/audit_spark_proofs.py",
+]
 
 [tool.pytest]
 minversion = "9.0"

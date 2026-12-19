@@ -133,4 +133,4 @@ repos:
         entry: pixi run python scripts/validate_agentic_settings.py --strict
         language: system
         pass_filenames: false
-        files: ^(plugin\.json|hooks\.json|mcp_config\.json|pixi\.toml|pyproject\.toml|renovate\.json[c5]?|\.renovaterc(\.json[c5]?)?|\.pre-commit-config\.yaml|\.github/.*|rules/.*|skills/.*|\.agents/.*|scripts/.*\.py|scripts/ci/.*|scripts/validation/.*)$
+        files: ^(plugin\.json|hooks\.json|mcp_config\.json|pixi\.toml|pyproject\.toml|renovate\.json[c5]?|\.renovaterc(\.json[c5]?)?|\.pre-commit-config\.yaml|\.github/.*|agents/.*|rules/.*|skills/.*|\.agents/.*|scripts/.*\.py|scripts/ci/.*|scripts/validation/.*)$

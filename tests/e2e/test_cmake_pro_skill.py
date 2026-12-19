@@ -1678,8 +1678,8 @@ def test_t3_08_multi_language_interop_ada_spark_pro() -> None:
     pkg_doc = (REFERENCES_DIR / "packaging_cps_sbom_and_interop.md").read_text(
         encoding="utf-8"
     )
-    ada_patterns = (
-        SKILLS_DIR / "ada-spark-pro" / "references" / "canonical_patterns.md"
+    ada_toolchain = (
+        SKILLS_DIR / "ada-spark-pro" / "references" / "toolchain-alire-and-ci.md"
     ).read_text(encoding="utf-8")
 
     assert "/ada-spark-pro" in pkg_doc
@@ -1693,8 +1693,8 @@ def test_t3_08_multi_language_interop_ada_spark_pro() -> None:
         assert shared_token in pkg_doc, (
             f"packaging_cps_sbom_and_interop.md missing SPARK token '{shared_token}'"
         )
-        assert shared_token in ada_patterns, (
-            f"ada-spark-pro/references/canonical_patterns.md missing '{shared_token}'"
+        assert shared_token in ada_toolchain, (
+            f"ada-spark-pro/references/toolchain-alire-and-ci.md missing '{shared_token}'"
         )
     assert 'Library_Standalone "encapsulated"' in pkg_doc
     assert "BUILD_DEPENDS spark_safety_build" in pkg_doc

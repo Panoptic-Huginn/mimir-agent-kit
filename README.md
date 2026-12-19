@@ -8,7 +8,7 @@ Named after **Mimir** (Norse keeper of the well of wisdom and advisor to Odin, c
 
 ## Architecture Overview
 
-A single Git repository simultaneously supports **local desktop/CLI plugin mode** (`plugin.json`) and **Cloud `remote-agents` workspace discovery** (`.agents/skills.json` + `.agents/rules.json`):
+A single Git repository simultaneously supports **local desktop/CLI plugin mode** (`plugin.json`) and **Cloud `remote-agents` workspace discovery** (`.agents/skills.json` + `.agents/rules.json` + `.agents/agents.json`):
 
 ```mermaid
 flowchart TD
@@ -23,7 +23,7 @@ flowchart TD
 
     subgraph Cloud["Cloud Remote Projects (antigravity.google/docs/remote-agents)"]
         Resource["Project Settings > Resources > GitHub Co-Attachment"]
-        Discovery[".agents/skills.json + .agents/rules.json"]
+        Discovery[".agents/skills.json + .agents/rules.json + .agents/agents.json"]
         RemoteAgent["Managed Cloud Remote Agent"]
     end
 
@@ -44,7 +44,7 @@ flowchart TD
 
 | Skill (`/slash`) | Domain & Toolchain Focus | Bundled Assets |
 | :--- | :--- | :--- |
-| `ada-spark-pro` | Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+` Silver/Gold proofs, `alr 2.1+`, Jorvik real-time tasks, C23 ABI) | `examples/{alire.toml,gnat.adc,spark_project.gpr}`, `references/` |
+| `ada-spark-pro` | Formally verified SPARK 2014 & Ada 2022 (`v2`: ACAA Ada 2022 LRM/AARM + AdaCore SPARK 2014 RM/UG, `GNAT 16.1+`, `GNATprove 16.2+` Silver/Gold proofs, `SPARKlib`, `Alire 2.1.1+`, Jorvik real-time tasks, MMIO, C23/C++23 ABI) | `examples/{alire.toml,halos_spark_safety.gpr,gnat.adc,src/}`, `references/`, `scripts/{audit_spark_proofs.py,verify_spark_ada.sh}` |
 | `c-pro` | Deterministic ISO C23 (`-std=c23`), LLVM Clang 23.1+ / Apple Clang 21.0+, NVIDIA Halos real-time safety kernels, CERT C / MISRA C | `examples/.clang-format`, `examples/.clang-tidy` |
 | `cmake-pro` | Modern CMake 4.5+ target-based `cmake/` modules, `pixi` + `conda-forge`, `FILE_SETs`, CPS & SPDX SBOM, ISA/SIMD probes, `CMakePresets.json` v11, `gersemi` | `examples/{pixi.toml,CMakePresets.json,CMakeLists.txt,.gersemirc,.pre-commit-config.yaml}`, `references/` |
 | `cpp-pro` | High-performance ISO C++23 (`LLVM/Clang 23.1.5`), Google Style + HFT/Embedded/Robotics, `pixi`, `<cstdint>`, `std::expected` & `<print>`, tiered coroutines, Abseil, Crubit, GTest/GBench | `examples/{pixi.toml,.clang-format,.clang-tidy,.pre-commit-config.yaml}`, `references/` |
@@ -60,9 +60,11 @@ flowchart TD
 > [!NOTE]
 > First-party Google skills (such as BigQuery, Dataflow, Dataproc/Spark, Cloud Databases, and `google-agents-cli-*`) are intentionally excluded from this repository. Install those per machine from **Customizations > Marketplace** inside Antigravity so Google updates them automatically.
 
-### 2. Always-On Rules
+### 2. Rules (`rules/`) & Custom Subagents (`agents/`)
 
-- **`rules/AGENTS.md`**: Always-on Git & GitHub governance mandate enforcing dual-owner routing (`jamielapointe` vs. `Panoptic-Huginn`), `github-mcp-server` remote operations, strict MCP Apps no-form anti-hallucination & autonomous `--refresh-live` hot-reload self-healing, `/github-flow-lifecycle` code-delivery gates vs. `/github-ops` control-plane routing, destructive-action human consent, and human-only PR merges.
+- **`rules/AGENTS.md`** *(always-on)*: Always-on Git & GitHub governance mandate enforcing dual-owner routing (`jamielapointe` vs. `Panoptic-Huginn`), `github-mcp-server` remote operations, strict MCP Apps no-form anti-hallucination & autonomous `--refresh-live` hot-reload self-healing, `/github-flow-lifecycle` code-delivery gates vs. `/github-ops` control-plane routing, destructive-action human consent, and human-only PR merges.
+- **`rules/spark-safety.md`** *(glob-scoped: `*.ads`, `*.adb`, `*.gpr`, `alire.toml`, `gnat.adc`)*: Zero-idle-token Ada 2022 & SPARK 2014 safety guardrail enforcing `pragma Ada_2022;` + monotonic `SPARK_Mode => On`, banning silent `pragma Annotate`/`pragma Assume` check suppression, mandating `Potentially_Invalid` + `'Valid` at C23/DMA boundaries, preserving port-80 `http://www.ada-auth.org` URLs, and routing deep lookups to `/ada-spark-pro`.
+- **`agents/spark-proof-verifier.md`** (`spark-proof-verifier`, `subagent: true`, `model: inherit`): Read-only SPARK 2014 & Ada 2022 formal verification subagent (`read_file`, `run_command`, `search_web`, `send_message`) that runs `audit_spark_proofs.py` and `alr gnatprove` in a clean context to audit unproved VCs, vacuous preconditions, `SPARK_Mode => Off` boundaries, `pragma Annotate`/`pragma Assume` waivers, and ACAA LRM / AdaCore SPARK RM legality without modifying files.
 
 ### 3. Portable Research & Developer MCP Suite (`mcp_config.json`)
 
@@ -170,7 +172,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
 
 ## Using `mimir-agent-kit` in Cloud `remote-agents`
 
-Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json` and `.agents/rules.json` at its root, Remote Projects discover all 12 skills and `rules/AGENTS.md` natively.
+Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 12 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/spark-proof-verifier.md` natively.
 
 ### Option A (Recommended): Native Multi-Repo Attachment in `Panoptic-Huginn`
 
@@ -179,7 +181,7 @@ Because `Panoptic-Huginn/mimir-agent-kit` lives in the same GitHub organization 
 1. Open your Remote Project at [antigravity.google](https://antigravity.google) (or inside the Antigravity app).
 2. Navigate to **Project Settings > Resources > Add Resource > GitHub**.
 3. Select **`Panoptic-Huginn/mimir-agent-kit`** (`main` branch) alongside your primary project repository (for example, `Panoptic-Huginn/heimdall-astro`).
-4. Start a new Remote Agent session. Antigravity mounts both repositories into the cloud workspace and automatically ingests `.agents/skills.json` (`skills/*`) and `.agents/rules.json` (`rules/AGENTS.md`).
+4. Start a new Remote Agent session. Antigravity mounts both repositories into the cloud workspace and automatically ingests `.agents/skills.json` (`skills/*`), `.agents/rules.json` (`rules/*`), and `.agents/agents.json` (`agents/*`).
 
 ### Option B (Cross-Org Fallback): Git Submodule under `.agents/plugins/`
 
@@ -192,7 +194,7 @@ git commit -m "chore(agents): attach mimir-agent-kit plugin submodule"
 
 ### Cloud Sandbox Notes & CLI Requirement
 
-- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **12 custom skills** and **`rules/AGENTS.md`** load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
+- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **12 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/spark-proof-verifier.md`** load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
 - **CLI Version for `--remote-agent`**: Launching or attaching to Remote Agent sessions from a terminal (`agy --remote-agent`) requires `agy >= 1.4.12`. Upgrade via `agy update` if `agy --version` reports `1.4.11` or earlier.
 
 ---

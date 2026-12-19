@@ -1,19 +1,22 @@
---  Global Configuration Pragmas for High-Integrity SPARK Ada 2022 Systems
+--  Local Configuration Pragmas for High-Integrity SPARK 2014 / Ada 2022 Systems
 pragma Ada_2022;
 pragma SPARK_Mode (On);
 
---  Enforce deterministic tasking and sequential package elaboration
+--  Deterministic real-time tasking and sequential package elaboration (LRM D.13, H.6)
 pragma Profile (Jorvik);
 pragma Partition_Elaboration_Policy (Sequential);
 
---  Enforce zero dynamic allocation and bounded stack/WCET on real-time paths
-pragma Restrictions (No_Heap_Allocations);
+--  Zero dynamic allocation, zero exception propagation, and bounded stack/WCET (LRM H.4)
+pragma Restrictions (No_Allocators);
+pragma Restrictions (No_Local_Allocators);
+pragma Restrictions (No_Anonymous_Allocators);
 pragma Restrictions (No_Implicit_Heap_Allocations);
 pragma Restrictions (No_Secondary_Stack);
+pragma Restrictions (No_Exception_Propagation);
 pragma Restrictions (No_Recursion);
 pragma Restrictions (No_Access_Subprograms);
 pragma Restrictions (No_Unchecked_Deallocation);
 
---  Enable contract & ghost checking during verification and validation builds
+--  Runtime contract checks with secondary-stack-free minimized assertion arithmetic
 pragma Assertion_Policy (Check);
-pragma Overflow_Mode (General => Strict, Assertions => Eliminated);
+pragma Overflow_Mode (General => Strict, Assertions => Minimized);

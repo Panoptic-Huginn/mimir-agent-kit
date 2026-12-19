@@ -1,18 +1,17 @@
 with "config/halos_spark_safety_config.gpr";
 
-project Spark_Project is
+project Halos_Spark_Safety is
 
    for Languages use ("Ada");
    for Source_Dirs use ("src/", "config/");
    for Object_Dir use "obj/" & Halos_Spark_Safety_Config.Build_Profile;
    for Create_Missing_Dirs use "True";
-   for Exec_Dir use "bin";
-
-   package Builder is
-      for Global_Configuration_Pragmas use "gnat.adc";
-   end Builder;
+   for Library_Name use "halos_spark_safety";
+   for Library_Dir use "lib";
+   for Library_Kind use "static";
 
    package Compiler is
+      for Local_Configuration_Pragmas use "gnat.adc";
       for Default_Switches ("Ada") use
         Halos_Spark_Safety_Config.Ada_Compiler_Switches &
         ("-gnat2022",
@@ -21,32 +20,26 @@ project Spark_Project is
          "-gnatwe",
          "-gnatw.X",
          "-gnatVa",
+         "-gnato11",
          "-gnata",
+         "-ffunction-sections",
+         "-fdata-sections",
          "-gnaty3aAbBcefhiIklnOprStux",
-         "-gnaty-d",
-         "-gnatyM100",
-         "-fcallgraph-info=su,da");
+         "-gnatyM100");
    end Compiler;
 
    package Binder is
-      for Switches ("Ada") use ("-Es"); --  Symbolic traceback
+      for Switches ("Ada") use ("-Es");
    end Binder;
 
-   package Linker is
-      case Halos_Spark_Safety_Config.Alire_Host_OS is
-         when "macos" =>
-            for Switches ("Ada") use ("-B/Library/Developer/CommandLineTools/usr/bin");
-         when others =>
-            null;
-      end case;
-   end Linker;
-
    package Prove is
-      --  Default proof profile (Silver AoRTE + Gold Functional Contracts)
+      --  Default proof profile: Silver AoRTE + Gold Functional Contracts
       for Proof_Switches ("Ada") use
         ("--mode=all",
          "--level=2",
          "--prover=cvc5,z3,altergo",
+         "--checks-as-errors=on",
+         "--proof-warnings=on",
          "--warnings=error",
          "--report=all",
          "-j0");
@@ -57,4 +50,4 @@ project Spark_Project is
       for Indentation ("Ada") use "3";
    end Format;
 
-end Spark_Project;
+end Halos_Spark_Safety;

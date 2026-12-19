@@ -10,6 +10,7 @@ import yaml
 
 from scripts.validation.codes import ErrorCode
 from scripts.validation.models import Severity, ValidationIssue, ValidationReport
+from scripts.validation.rules_validator import ALWAYS_ON_TRIGGERS, VALID_TRIGGERS
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -352,26 +353,87 @@ def oracle_validate_rule(
         )
 
     text = content_bytes.decode("utf-8", errors="replace")
-    if text.startswith("---\n"):
-        issues.append(
-            ValidationIssue(
-                code=ErrorCode.RUL002,
-                message="Standalone AGENTS.md must be plain Markdown without YAML frontmatter",
-                severity=Severity.ERROR,
-                path=rule_file,
+    always_on_text: str | None = text
+    if rule_file.name in {"AGENTS.md", "GEMINI.md"}:
+        if text.startswith("---\n"):
+            issues.append(
+                ValidationIssue(
+                    code=ErrorCode.RUL002,
+                    message="Standalone AGENTS.md must be plain Markdown without YAML frontmatter",
+                    severity=Severity.ERROR,
+                    path=rule_file,
+                )
             )
-        )
+    elif text.startswith("---\n"):
+        always_on_text = None
+        parts = text.split("---\n", 2)
+        if len(parts) < 3:
+            issues.append(
+                ValidationIssue(
+                    code=ErrorCode.RUL002,
+                    message=f"Rule file '{rule_file.name}' missing closing YAML frontmatter delimiter (---)",
+                    severity=Severity.ERROR,
+                    path=rule_file,
+                )
+            )
+        else:
+            try:
+                fm = yaml.safe_load(parts[1])
+            except yaml.YAMLError as exc:
+                issues.append(
+                    ValidationIssue(
+                        code=ErrorCode.RUL002,
+                        message=f"Malformed YAML frontmatter in rule file '{rule_file.name}': {exc}",
+                        severity=Severity.ERROR,
+                        path=rule_file,
+                    )
+                )
+                fm = None
 
-    tokens = estimate_token_count(text)
-    if tokens > MAX_RULES_TOKEN_BUDGET:
-        issues.append(
-            ValidationIssue(
-                code=ErrorCode.RUL004,
-                message=f"Rule token count ({tokens}) exceeds budget of {MAX_RULES_TOKEN_BUDGET}",
-                severity=Severity.ERROR,
-                path=rule_file,
+            if fm is not None and not isinstance(fm, dict):
+                issues.append(
+                    ValidationIssue(
+                        code=ErrorCode.RUL002,
+                        message=f"YAML frontmatter in rule file '{rule_file.name}' must evaluate to a dictionary/mapping",
+                        severity=Severity.ERROR,
+                        path=rule_file,
+                    )
+                )
+            elif isinstance(fm, dict):
+                if "trigger" not in fm:
+                    issues.append(
+                        ValidationIssue(
+                            code=ErrorCode.RUL003,
+                            message=f"Missing 'trigger' enum in rule frontmatter in {rule_file.name}",
+                            severity=Severity.ERROR,
+                            path=rule_file,
+                        )
+                    )
+                else:
+                    trigger_val = str(fm["trigger"]).strip()
+                    if trigger_val not in (ALLOWED_RULE_TRIGGERS | VALID_TRIGGERS):
+                        issues.append(
+                            ValidationIssue(
+                                code=ErrorCode.RUL003,
+                                message=f"Invalid rule trigger '{trigger_val}' in {rule_file.name}",
+                                severity=Severity.ERROR,
+                                path=rule_file,
+                            )
+                        )
+                    elif trigger_val in ALWAYS_ON_TRIGGERS:
+                        always_on_text = parts[2]
+
+    if always_on_text is not None:
+        tokens = estimate_token_count(always_on_text)
+        if tokens > MAX_RULES_TOKEN_BUDGET:
+            issues.append(
+                ValidationIssue(
+                    code=ErrorCode.RUL004,
+                    message=f"Rule token count ({tokens}) exceeds budget of {MAX_RULES_TOKEN_BUDGET}",
+                    severity=Severity.ERROR,
+                    path=rule_file,
+                )
             )
-        )
 
     return issues
 
