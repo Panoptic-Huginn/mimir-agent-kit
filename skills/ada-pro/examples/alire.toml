@@ -1,0 +1,23 @@
+name = "halos_telemetry_hub"
+description = "Idiomatic ISO Ada 2022 robotics telemetry hub library (Halos pattern)"
+version = "0.1.0-dev"
+
+authors = ["Jamie LaPointe"]
+maintainers = ["Jamie LaPointe <jamielapointe@users.noreply.github.com>"]
+maintainers-logins = ["jamielapointe"]
+licenses = "Apache-2.0 WITH LLVM-exception"
+tags = ["ada2022", "robotics", "telemetry", "subpools", "ffi", "halos"]
+project-files = ["halos_telemetry_hub.gpr"]
+
+[build-profiles]
+"*" = "validation"
+
+[[depends-on]]
+# Resolves gnat-16.1.0-1+ on Linux and gnat-16.2.0-pre0+ on macOS 27.0+ (select via `alr toolchain --select gnat_native=16.2.0-pre0`).
+gnat = ">=16.1"
+gnatformat_bin = "^26.0.0"
+
+[[actions]]
+type = "test"
+directory = "tests"
+command = ["alr", "--non-interactive", "run"]

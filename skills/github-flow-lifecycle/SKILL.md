@@ -24,7 +24,8 @@ This skill governs end-to-end software delivery whenever repository files are cr
 ## Related Skills
 
 - **`/github-ops`**: Non-code GitHub & GHEC (`Panoptic-Huginn`) repository, ruleset, backlog, Projects v2, security, and release operations.
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+`, `alr 2.1+`) safety kernels and Silver/Gold proofs.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `gnatformat`, `AUnit`, ASan/UBSan, `audit_ada_quality.py`) systems software.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `gnatprove >= 16.2.0`, `alr 2.1.1+`) safety kernels and Silver/Gold proofs.
 - **`/go-pro`**: Idiomatic Go 1.27.4+ (`pixi` `go-cgo >=1.27.4`, `gofmt`, `go vet`, `go fix -diff`, `go test -race`, Google Go Styleguide, `RISC-V RVA23`) systems and cloud network engineering.
 - **`/python-pro`**: Python 3.15 (3.14 floor) (`uv` and `pixi`), `ruff`, `basedpyright`/`ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, and `rumdl`.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ (`pixi`, `clippy`, `cargo fmt`, Google Rust Styleguide) systems software.
@@ -135,7 +136,7 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
 
 ### Stage 3: Implementation & Mandatory Pre-Commit Local CI Gate
 
-1. **Implement Scoped Changes & Tests:** Adhere to `AGENTS.md` and language skills (`/python-pro`, `/go-pro`, `/rust-pro`, `/cmake-pro`, `/c-pro`, `/cpp-pro`, `/ada-spark-pro`, `/marimo-pro`), adding unit/integration tests for new behavior or fixes.
+1. **Implement Scoped Changes & Tests:** Adhere to `AGENTS.md` and language skills (`/python-pro`, `/go-pro`, `/rust-pro`, `/cmake-pro`, `/c-pro`, `/cpp-pro`, `/ada-pro`, `/ada-spark-pro`, `/marimo-pro`), adding unit/integration tests for new behavior or fixes.
 
 2. **Inspect `.github/workflows/*.yml` for PR Job Parity:** Check every workflow triggered by `pull_request` (e.g., `ci.yml`).
 
@@ -145,7 +146,7 @@ Evaluate workspace and remote GitHub state before modifying files (see [referenc
    - **Antigravity Plugin (`scripts/ci/run_local_ci.sh`):** `./scripts/ci/run_local_ci.sh` (plus `pixi run rumdl check --no-exclude skills/<changed-skill>` when editing `skills/`)
    - **Pixi / Python / Cross-Ecosystem (`pixi.lock`):** `pixi run prek run --all-files --show-diff-on-failure` (or `pre-commit`), `pixi run ruff check` & `ruff format --check`, `pixi run basedpyright` & `ty check`, `pixi run pytest`, `pixi run build` (if defined)
    - **Pure `uv` Python (`uv.lock`):** `uv run prek run --all-files`, `uv run ruff check .` & `ruff format --check .`, `uv run basedpyright` & `uv run ty check`, `uv run deptry .`, `uv run pip-audit`, `uv run pytest`
-   - **C/C++23 (`CMakePresets.json`), Rust (`Cargo.toml`), SPARK Ada (`alire.toml`), Node, Go, Docs:** Run configured format/lint/proof/test workflows per [references/local-ci-matrix.md](references/local-ci-matrix.md).
+   - **C/C++23 (`CMakePresets.json`), Rust (`Cargo.toml`), Ada 2022 & SPARK Ada (`alire.toml`), Node, Go, Docs:** Run configured format/lint/proof/test workflows per [references/local-ci-matrix.md](references/local-ci-matrix.md).
 
 ---
 

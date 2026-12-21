@@ -44,7 +44,8 @@ flowchart TD
 
 | Skill (`/slash`) | Domain & Toolchain Focus | Bundled Assets |
 | :--- | :--- | :--- |
-| `ada-spark-pro` | Formally verified SPARK 2014 & Ada 2022 (`v2`: ACAA Ada 2022 LRM/AARM + AdaCore SPARK 2014 RM/UG, `GNAT 16.1+`, `GNATprove 16.2+` Silver/Gold proofs, `SPARKlib`, `Alire 2.1.1+`, Jorvik real-time tasks, MMIO, C23/C++23 ABI) | `examples/{alire.toml,halos_spark_safety.gpr,gnat.adc,src/}`, `references/`, `scripts/{audit_spark_proofs.py,verify_spark_ada.sh}` |
+| `ada-pro` | Idiomatic ISO Ada 2022 + 2025 Amd. 1 (`GNAT FSF` `gnat-16.1.0-1+` Linux / `gnat-16.2.0-pre0+` macOS `27.0+`, `Alire 2.1.1+`, `gnatformat`, 4-tier GNAT/ACAA/Ada-2022/AQ&S style, `Limited_Controlled` RAII, `Subpools` arenas, `Ada.Containers`, `AUnit 26+`, `GNAT.Debug_Pools`, ASan/UBSan/TSan, C23 ABI) | `examples/{alire.toml,halos_telemetry_hub.gpr,gnat*.adc,src/,tests/}`, `references/`, `scripts/{audit_ada_quality.py,verify_ada_pro.sh}` |
+| `ada-spark-pro` | Formally verified SPARK 2014 & Ada 2022 (`v2`: ACAA Ada 2022 LRM/AARM + AdaCore SPARK 2014 RM/UG, `GNAT FSF` `gnat-16.1.0-1+` Linux/ELF & `gnat-16.2.0-pre0+` macOS `27.0+`, `GNATprove >= 16.2.0` / `gnatprove-16.2.0-1+` Silver/Gold proofs, `SPARKlib`, `Alire 2.1.1+`, Jorvik real-time tasks, MMIO, C23/C++23 ABI) | `examples/{alire.toml,halos_spark_safety.gpr,gnat.adc,src/}`, `references/`, `scripts/{audit_spark_proofs.py,verify_spark_ada.sh}` |
 | `c-pro` | Deterministic ISO C23 (`-std=c23`), LLVM Clang 23.1+ / Apple Clang 21.0+, NVIDIA Halos real-time safety kernels, CERT C / MISRA C | `examples/.clang-format`, `examples/.clang-tidy` |
 | `cmake-pro` | Modern CMake 4.5+ target-based `cmake/` modules, `pixi` + `conda-forge`, `FILE_SETs`, CPS & SPDX SBOM, ISA/SIMD probes, `CMakePresets.json` v11, `gersemi` | `examples/{pixi.toml,CMakePresets.json,CMakeLists.txt,.gersemirc,.pre-commit-config.yaml}`, `references/` |
 | `cpp-pro` | High-performance ISO C++23 (`LLVM/Clang 23.1.5`), Google Style + HFT/Embedded/Robotics, `pixi`, `<cstdint>`, `std::expected` & `<print>`, tiered coroutines, Abseil, Crubit, GTest/GBench | `examples/{pixi.toml,.clang-format,.clang-tidy,.pre-commit-config.yaml}`, `references/` |
@@ -63,7 +64,8 @@ flowchart TD
 ### 2. Rules (`rules/`) & Custom Subagents (`agents/`)
 
 - **`rules/AGENTS.md`** *(always-on)*: Always-on Git & GitHub governance mandate enforcing dual-owner routing (`jamielapointe` vs. `Panoptic-Huginn`), `github-mcp-server` remote operations, strict MCP Apps no-form anti-hallucination & autonomous `--refresh-live` hot-reload self-healing, `/github-flow-lifecycle` code-delivery gates vs. `/github-ops` control-plane routing, destructive-action human consent, and human-only PR merges.
-- **`rules/spark-safety.md`** *(glob-scoped: `*.ads`, `*.adb`, `*.gpr`, `alire.toml`, `gnat.adc`)*: Zero-idle-token Ada 2022 & SPARK 2014 safety guardrail enforcing `pragma Ada_2022;` + monotonic `SPARK_Mode => On`, banning silent `pragma Annotate`/`pragma Assume` check suppression, mandating `Potentially_Invalid` + `'Valid` at C23/DMA boundaries, preserving port-80 `http://www.ada-auth.org` URLs, and routing deep lookups to `/ada-spark-pro`.
+- **`rules/spark-safety.md`** *(glob-scoped: `*.ads`, `*.adb`, `*.gpr`, `alire.toml`, `gnat.adc`)*: Zero-idle-token mode-gated Ada 2022 & SPARK 2014 guardrail enforcing universal Ada 2022 invariants (`pragma Ada_2022;`, no `-gnatI`/`-gnatX0`, `Compiler'Local_Configuration_Pragmas`, `Convention => C` `C_bool` + `'Valid`, port-80 `http://www.ada-auth.org`), SPARK formal mode (`SPARK_Mode => On`, 4-arg `pragma Annotate`, `Potentially_Invalid`, zero-heap `Jorvik`/`Ravenscar` -> `/ada-spark-pro` + `spark-proof-verifier`), and idiomatic Ada 2022 mode (`-gnata -gnato13`, Hot/Cold error triad, `Limited_Controlled`/`Subpools` + `--  SAFETY:`, `GNAT.Debug_Pools`/ASan -> `/ada-pro` + `ada-idiom-verifier`).
+- **`agents/ada-idiom-verifier.md`** (`ada-idiom-verifier`, `subagent: true`, `model: inherit`): Read-only ISO Ada 2022 idiom, 4-tier style, RAII/Subpool, sanitizer, and ACAA standards compliance subagent (`read_file`, `run_command`, `search_web`, `send_message`) that runs `audit_ada_quality.py --strict` and `mktemp -d`-staged `alr` validation/AUnit/sanitizer checks in a clean context without modifying files.
 - **`agents/spark-proof-verifier.md`** (`spark-proof-verifier`, `subagent: true`, `model: inherit`): Read-only SPARK 2014 & Ada 2022 formal verification subagent (`read_file`, `run_command`, `search_web`, `send_message`) that runs `audit_spark_proofs.py` and `alr gnatprove` in a clean context to audit unproved VCs, vacuous preconditions, `SPARK_Mode => Off` boundaries, `pragma Annotate`/`pragma Assume` waivers, and ACAA LRM / AdaCore SPARK RM legality without modifying files.
 
 ### 3. Portable Research & Developer MCP Suite (`mcp_config.json`)
@@ -172,7 +174,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
 
 ## Using `mimir-agent-kit` in Cloud `remote-agents`
 
-Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 12 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/spark-proof-verifier.md` natively.
+Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 13 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/` (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) natively.
 
 ### Option A (Recommended): Native Multi-Repo Attachment in `Panoptic-Huginn`
 
@@ -194,7 +196,7 @@ git commit -m "chore(agents): attach mimir-agent-kit plugin submodule"
 
 ### Cloud Sandbox Notes & CLI Requirement
 
-- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **12 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/spark-proof-verifier.md`** load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
+- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **13 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/`** (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
 - **CLI Version for `--remote-agent`**: Launching or attaching to Remote Agent sessions from a terminal (`agy --remote-agent`) requires `agy >= 1.4.12`. Upgrade via `agy update` if `agy --version` reports `1.4.11` or earlier.
 
 ---

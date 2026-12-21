@@ -27,6 +27,7 @@ This skill governs **control-plane, metadata, governance, planning, security-tri
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11) repository conventions.
 - **`/c-pro`**: Deterministic ISO C23 systems repository conventions.
 - **`/cpp-pro`**: High-performance ISO C++23 repository conventions.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`alr`, `gnatformat`, `AUnit`) repository conventions.
 - **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`alr`, `gnatprove`) repository conventions.
 
 ---

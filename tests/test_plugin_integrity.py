@@ -13,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MAX_PLUGIN_SKILL_BODY_BYTES = 24_000
 
 EXPECTED_SKILLS = {
+    "ada-pro",
     "ada-spark-pro",
     "c-pro",
     "cmake-pro",
@@ -121,7 +122,7 @@ def test_plugin_manifest_and_workspace_discovery_configs() -> None:
 
 
 def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
-    """Ensure all 12 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
+    """Ensure all 13 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
     skills_dir = REPO_ROOT / "skills"
     discovered = {p.name for p in skills_dir.iterdir() if p.is_dir()}
     assert discovered == EXPECTED_SKILLS
@@ -154,7 +155,10 @@ def test_custom_plugin_subagents_valid_and_abstract_model_tier() -> None:
     allowed_abstract_models = {"inherit", "pro", "flash", "flash_lite"}
     mutating_tools = {"write_file", "edit_file", "delete_file"}
     discovered = sorted(agents_dir.glob("*.md"))
-    assert {p.name for p in discovered} >= {"spark-proof-verifier.md"}
+    assert {p.name for p in discovered} == {
+        "ada-idiom-verifier.md",
+        "spark-proof-verifier.md",
+    }
 
     for agent_file in discovered:
         frontmatter, body = _split_frontmatter(agent_file.read_text(encoding="utf-8"))
@@ -170,20 +174,26 @@ def test_custom_plugin_subagents_valid_and_abstract_model_tier() -> None:
         )
         assert body.startswith("# ")
 
-    verifier_fm, _ = _split_frontmatter(
-        (agents_dir / "spark-proof-verifier.md").read_text(encoding="utf-8")
-    )
-    assert verifier_fm.get("name") == "spark-proof-verifier"
-    assert verifier_fm.get("subagent") is True
-    assert verifier_fm.get("mainAgent") is False
-    assert verifier_fm.get("model") in allowed_abstract_models
-    assert verifier_fm.get("commandExecutionPolicy") == "sandbox"
-    assert verifier_fm.get("inheritMcp") is False
-    assert verifier_fm.get("inheritCustomizations") is True
-    verifier_tools = verifier_fm.get("tools")
-    assert isinstance(verifier_tools, list)
-    assert verifier_tools == ["read_file", "run_command", "search_web", "send_message"]
-    assert set(verifier_tools).isdisjoint(mutating_tools)
+    for verifier_name in ("ada-idiom-verifier", "spark-proof-verifier"):
+        verifier_fm, _ = _split_frontmatter(
+            (agents_dir / f"{verifier_name}.md").read_text(encoding="utf-8")
+        )
+        assert verifier_fm.get("name") == verifier_name
+        assert verifier_fm.get("subagent") is True
+        assert verifier_fm.get("mainAgent") is False
+        assert verifier_fm.get("model") in allowed_abstract_models
+        assert verifier_fm.get("commandExecutionPolicy") == "sandbox"
+        assert verifier_fm.get("inheritMcp") is False
+        assert verifier_fm.get("inheritCustomizations") is True
+        verifier_tools = verifier_fm.get("tools")
+        assert isinstance(verifier_tools, list)
+        assert verifier_tools == [
+            "read_file",
+            "run_command",
+            "search_web",
+            "send_message",
+        ]
+        assert set(verifier_tools).isdisjoint(mutating_tools)
 
 
 def test_bundled_executable_scripts() -> None:
@@ -193,6 +203,7 @@ def test_bundled_executable_scripts() -> None:
         REPO_ROOT / "scripts" / "github_mcp_launcher.py",
         REPO_ROOT / "scripts" / "nasa_ads_mcp_server.py",
         REPO_ROOT / "scripts" / "ci" / "snapshot_mcp_tools.py",
+        REPO_ROOT / "skills" / "ada-pro" / "scripts" / "audit_ada_quality.py",
         REPO_ROOT / "skills" / "ada-spark-pro" / "scripts" / "audit_spark_proofs.py",
     ):
         assert script_path.is_file()

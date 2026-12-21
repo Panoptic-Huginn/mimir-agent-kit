@@ -34,9 +34,9 @@ For lower token consumption when inspecting AdaCore Sphinx manuals, replace `<pa
 
 ## FSF 16 SPARK 25 and 26 Language Boundary
 
-Live `docs.adacore.com` URLs serve AdaCore's continuous `28.0w` wave build. Alire's FSF toolchain (`gnat_native=16.1.0`, `gnat_*_elf=16.1.0`, `gnatprove=16.2.0` / `16.1.0`, built from `adacore/gcc-fsf-16`) supports **SPARK 25 + SPARK 26** and rejects post-FSF-16 **SPARK 27 / 28.0w** syntax:
+Live `docs.adacore.com` URLs serve AdaCore's continuous `28.0w` wave build. Alire's FSF toolchain (`alire-project/GNAT-FSF-builds`: `gnat-16.1.0-1+` / `gnat_native >= 16.1.0` on Linux and `gnat_*_elf >= 16.1.0` on bare-metal, `gnat-16.2.0-pre0+` / `gnat_native = "16.2.0-pre0"`+ required on macOS `27.0+`, and `gnatprove >= 16.2.0` / `gnatprove-16.2.0-1+`, built from `adacore/gcc-fsf-16`; `16.1.0` legacy-host fallback only on Linux `glibc < 2.38`) supports **SPARK 25 + SPARK 26** and rejects post-FSF-16 **SPARK 27 / 28.0w** syntax:
 
-| Capability | FSF 16 (`gnat 16.1` + `gnatprove 16.2`) | Specification / Release Note Anchor |
+| Capability | FSF 16 (`gnat 16.1+` / macOS 27+ `16.2.0-pre0+` & `gnatprove >= 16.2.0`) | Specification / Release Note Anchor |
 | :--- | :--- | :--- |
 | **`Potentially_Invalid` aspect** (`'Valid` / `'Valid_Scalars` proof) | **Supported** (`SPARK 26`) | `SPARK RM 13.9.1`, `release_notes_26.html#support-for-invalid-values` |
 | **Multi-level Ghost code** (`pragma Assertion_Level`, `Ghost => L`) | **Supported** (`SPARK 26`) | `SPARK RM 6.9` / `11.4.2`, `release_notes_26.html#multiple-levels-of-ghost-code` |
@@ -68,6 +68,13 @@ Always enable `-gnat2022` and `pragma Ada_2022;`. Use this normative matrix to s
 | **`Full_Access_Only`** | [RM-C-6.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-C-6.html) (`C.6(6.5/5)`) | `13.1` - **Included** | Combine with `Volatile` on MMIO records so bit-field reads/writes execute as single full-width bus accesses. |
 | **`Jorvik` & `No_Controlled_Parts`** | [RM-D-13.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-D-13.html), [RM-H-4-1.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-H-4-1.html) | `9`, `13.12` - **Included** | Supported for race-free protected objects and static prevention of hidden finalization overhead. |
 | **Ada 2022 `Global` & `Nonblocking`** | [RM-6-1-2.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-6-1-2.html), [RM-9-5.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-9-5.html) | **Excluded** (Replaced) | Never write ISO Ada 2022 `Global` or `Nonblocking` in SPARK; use SPARK 2014 `Global` and `Depends` below. |
+
+### Hybrid SPARK Core + Idiomatic Ada 2022 Shell Routing (`/ada-pro`)
+
+When a system combines formally proved safety kernels (`SPARK_Mode => On`) with rich host/service abstractions excluded from the SPARK subset (general class-wide OOP dispatching, `Ada.Finalization.Limited_Controlled` RAII, `System.Storage_Pools.Subpools` arenas, standard `Ada.Containers`, runtime `Ada.Numerics.Big_Numbers`, user `Put_Image` formatting, `Bounded_Synchronized_Queues`, or cold-path exception recovery):
+
+- Keep the safety core inside `SPARK_Mode => On` packages proved to Silver/Gold under `/ada-spark-pro` (`audit_spark_proofs.py --strict` + `spark-proof-verifier`).
+- Place the non-SPARK outer application shell (`SPARK_Mode => Off` or standalone pure Ada 2022 crates) under `/ada-pro` (`audit_ada_quality.py --strict` + `ada-idiom-verifier`), crossing into the SPARK core through typed `Pre`/`Post` package specifications.
 
 ---
 

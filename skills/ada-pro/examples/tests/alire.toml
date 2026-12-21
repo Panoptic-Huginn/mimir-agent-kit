@@ -1,0 +1,20 @@
+name = "halos_telemetry_hub_tests"
+description = "Hermetic AUnit and GNAT.Debug_Pools suite for halos_telemetry_hub"
+version = "0.1.0-dev"
+
+authors = ["Jamie LaPointe"]
+maintainers = ["Jamie LaPointe <jamielapointe@users.noreply.github.com>"]
+maintainers-logins = ["jamielapointe"]
+licenses = "Apache-2.0 WITH LLVM-exception"
+project-files = ["halos_telemetry_hub_tests.gpr"]
+executables = ["telemetry_suite"]
+
+[build-profiles]
+"*" = "validation"
+
+[[depends-on]]
+halos_telemetry_hub = "*"
+aunit = "^26.0.0"
+
+[[pins]]
+halos_telemetry_hub = { path = ".." }

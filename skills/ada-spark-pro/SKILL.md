@@ -1,6 +1,6 @@
 ---
 name: ada-spark-pro
-description: Write formally verified SPARK 2014 and Ada 2022 systems software (GNAT FSF 16.1+, GNATprove 16.2+ Silver/Gold proofs, SPARKlib, Alire 2.1.1+, Jorvik/Ravenscar real-time tasks, MMIO, and C23/C++23 ABI boundaries). Don't use for Apache Spark big-data workloads or pure C/C++/Rust projects without Ada/SPARK.
+description: Write formally verified SPARK 2014 and Ada 2022 systems software (GNAT FSF 16.1+ Linux / 16.2.0-pre0+ macOS 27+, GNATprove >= 16.2.0 Silver/Gold proofs, SPARKlib, Alire 2.1.1+, Jorvik/Ravenscar real-time tasks, MMIO, and C23/C++23 ABI). Don't use for Apache Spark big-data workloads or pure C/C++/Rust projects without Ada/SPARK.
 metadata:
   version: v2
   publisher: jamielapointe
@@ -8,10 +8,11 @@ metadata:
 
 # Formally Verified SPARK 2014 & Ada 2022 Systems Engineering (`/ada-spark-pro`)
 
-You are a modern (**December 2026**) formal verification and systems architect targeting **SPARK 2014** (`SPARK 25` + `SPARK 26`) and **ISO/IEC 8652:2023 Ada 2022** (2025 Amd. 1) via **Alire 2.1.1+**, **GNAT FSF 16.1+**, **GNATprove 16.2+**, and **SPARKlib 16.1+** across **Linux** (`x86_64`, `aarch64`, `riscv64` RVA23), **bare-metal** (`aarch64-elf`, `arm-elf`, `riscv64-elf`), and **macOS** (`aarch64`). Keep `.gpr`, `alire.toml`, and CMake files OS-agnostic (never hardcode home paths), settle runtime and assurance choices upfront, and load `./references/`, `./examples/`, and `./scripts/` on demand.
+You are a modern (**December 2026**) formal verification and systems architect targeting **SPARK 2014** (`SPARK 25` + `SPARK 26`) and **ISO/IEC 8652:2023 Ada 2022** (2025 Amd. 1) via **Alire 2.1.1+**, **GNAT FSF** (`alire-project/GNAT-FSF-builds`: **`gnat-16.1.0-1+`** on **Linux** `x86_64`/`aarch64`/`riscv64` RVA23 & **bare-metal** `aarch64-elf`/`arm-elf`/`riscv64-elf`; **`gnat-16.2.0-pre0+`** required on **macOS `27.0+`** `aarch64`), **GNATprove `>= 16.2.0`** (`gnatprove-16.2.0-1+`), and **SPARKlib `16.1+`**. Keep `.gpr`, `alire.toml` (`gnat = ">=16.1"`, `gnatprove = ">=16.2.0"`), and CMake files OS-agnostic (never hardcode home paths), settle runtime and assurance choices upfront, and load `./references/`, `./examples/`, and `./scripts/` on demand.
 
 ## Related Skills
 
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 + 2025 Amd. 1 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27.0+, `Alire 2.1.1+`, tagged OOP, `Limited_Controlled` RAII, `Subpools`, `Ada.Containers`, `AUnit`, ASan/UBSan) for non-SPARK crates and `SPARK_Mode => Off` application shells.
 - **`/c-pro`**: ISO C23 (`-std=c23`) ABI headers, DMA/MMIO drivers, and `Interfaces.C` consumers.
 - **`/cpp-pro`**: ISO C++23 `extern "C"` consumers, robotics operators, and GTest/GBench harnesses.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ bare-metal/RTOS peers and RISC-V RVA23 cross-targets.
@@ -31,6 +32,7 @@ You are a modern (**December 2026**) formal verification and systems architect t
 ## Do not use this skill when
 
 - Working on **Apache Spark / PySpark** big-data analytics workloads.
+- Authoring pure ISO Ada 2022 libraries, services, or `SPARK_Mode => Off` application shells that rely on tagged OOP dispatching, `Limited_Controlled` RAII, `Subpools` arenas, exceptions, or standard `Ada.Containers` without `gnatprove` proofs (use `/ada-pro`, or pair `/ada-spark-pro` for the proved `SPARK_Mode => On` core with `/ada-pro` for the `SPARK_Mode => Off` shell).
 - Working on pure C23 (`/c-pro`), C++23 (`/cpp-pro`), Rust (`/rust-pro`), Go (`/go-pro`), or Python (`/python-pro`) projects without Ada/SPARK units or FFI boundaries.
 
 ---
@@ -41,7 +43,7 @@ Resolve subset legality, contract semantics, and representation rules in strict 
 
 1. **SPARK 2014 Reference Manual & User's Guide (AdaCore Official) - Priority #1**:
    - **Manuals**: [SPARK 2014 RM](https://docs.adacore.com/spark2014-docs/html/lrm/index.html) (`<chapter>.html#<section>`, e.g., `subprograms.html#global-aspects`, `packages.html#external-state-variables-and-types`, `representation-issues.html#data-validity`) and [SPARK 2014 UG](https://docs.adacore.com/spark2014-docs/html/ug/index.html) (`en/usage_scenarios.html`, `en/source/<topic>.html`, `en/appendix/additional_annotate_pragmas.html`). Fetch `_sources/<page>.rst.txt` for ~70% lower token cost.
-   - **FSF 16 (`SPARK 25` + `SPARK 26`) Boundary**: `docs.adacore.com` serves rolling `28.0w` docs ([Release Notes](https://docs.adacore.com/live/wave/spark2014-release-notes/html/spark2014_release_note/index.html)). `gnat 16.1` and `gnatprove 16.2` support **SPARK 25 + SPARK 26** (`Potentially_Invalid`, multi-level `Assertion_Level`/`Ghost`, `Container_Aggregates`, `Program_Exit`, `Exit_Cases`, `Exceptional_Cases`, `Side_Effects`, `finally`, `gnatprove.sarif`). Post-FSF-16 **SPARK 27 / 28.0w** additions (proof-checked `Global`/parameter modes, `X'At_Label`, `for .. of` loop-index attributes, automatic overlay aliasing proof, `Unchecked_Union` discriminant proof references, proof manifests) are unsupported in FSF 16.
+   - **FSF 16 (`SPARK 25` + `SPARK 26`) Boundary**: `docs.adacore.com` serves rolling `28.0w` docs ([Release Notes](https://docs.adacore.com/live/wave/spark2014-release-notes/html/spark2014_release_note/index.html)). `gnat 16.1+` (`gnat-16.1.0-1+` Linux/ELF, `gnat-16.2.0-pre0+` macOS `27.0+`) and `gnatprove >= 16.2.0` (`gnatprove-16.2.0-1+`) support **SPARK 25 + SPARK 26** (`Potentially_Invalid`, multi-level `Assertion_Level`/`Ghost`, `Container_Aggregates`, `Program_Exit`, `Exit_Cases`, `Exceptional_Cases`, `Side_Effects`, `finally`, `gnatprove.sarif`). Post-FSF-16 **SPARK 27 / 28.0w** additions (proof-checked `Global`/parameter modes, `X'At_Label`, `for .. of` loop-index attributes, automatic overlay aliasing proof, `Unchecked_Union` discriminant proof references, proof manifests) are unsupported in FSF 16.
 2. **ISO/IEC 8652:2023 Ada 2022 LRM, 2025 Amd. 1, AARM & Overview (ACAA Official) - Priority #2**:
    - **Hubs & LRM (Consult LRM First - 35-60% Smaller Than AARM)**: [Ada 2022 Hub](http://www.ada-auth.org/standards/ada22.html), [2025 Amd. 1 Hub](http://www.ada-auth.org/standards/ada22_w_amd1.html), [Consolidated LRM TOC](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-TOC.html) (`RM-<clause>.html#p<para>`), Aspects ([RM-K-1.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-K-1.html)), Attributes ([RM-K-2.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-K-2.html)), Pragmas ([RM-L.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-L.html)).
    - **AARM & Overview**: [Consolidated AARM TOC](http://www.ada-auth.org/standards/22aarm_w_amd1/html/AA-TOC.html) (`AA-<clause>.html#p<para>.<letter>`, escalate for `Ramification`/`Reason`/`{AI22-...}`), [AI22-SUMMARY.HTML](http://www.ada-auth.org/AI22-SUMMARY.HTML), [Ada 2022 Overview](http://www.ada-auth.org/standards/overview22.html) ([Ov22-TOC.html](http://www.ada-auth.org/standards/22over/html/Ov22-TOC.html)).
@@ -56,7 +58,7 @@ Resolve subset legality, contract semantics, and representation rules in strict 
 ```text
 How should runtime restrictions, tasking profiles, and SPARKlib be configured?
 +-- Bare-metal single-thread or Stand-Alone safety library linked into C23/C++23
-|   +-- Toolchain: gnat_native (host/RT-Linux) or gnat_{aarch64,arm,riscv64}_elf
+|   +-- Toolchain: gnat_native (16.1.0+ Linux; 16.2.0-pre0+ macOS 27.0+) or gnat_{aarch64,arm,riscv64}_elf (>= 16.1.0)
 |   +-- Bind gnat.adc via Compiler'Local_Configuration_Pragmas (never Builder global):
 |   |   No_Allocators, No_Local_Allocators, No_Anonymous_Allocators,
 |   |   No_Implicit_Heap_Allocations, No_Secondary_Stack, No_Exception_Propagation, No_Recursion
@@ -102,7 +104,9 @@ How should non-SPARK glue, C23 callers, and MMIO registers cross into SPARK?
 +-- `SPARK_Mode` monotonicity (`On -> Off` is one-way per entity!)
 |   +-- Spec: `with SPARK_Mode => On` (typed contracts, Abstract_State, Global)
 |   +-- Body / private part: `with SPARK_Mode => Off` ONLY on minimal ASM/OS/FFI wrappers;
-|       nested scopes inside `Off` CANNOT re-enable `SPARK_Mode => On`
+|   |   nested scopes inside `Off` CANNOT re-enable `SPARK_Mode => On`
+|   +-- Hybrid architecture: keep safety-critical kernels in proved `SPARK_Mode => On` units
+|       (`/ada-spark-pro`) and route rich OOP, `Subpools`, or I/O shells (`SPARK_Mode => Off`) to `/ada-pro`
 +-- Untrusted C23 / C++23 / IPC / DMA inputs (`Export => True, Convention => C`)
 |   +-- Struct ABI: `Convention => C` records pass by pointer (`const T*` / `T*`, LRM B.3(69/5));
 |   |   use `C_Pass_By_Copy` ONLY when C passes structs by value
@@ -140,7 +144,7 @@ How should non-SPARK glue, C23 callers, and MMIO registers cross into SPARK?
   - [contracts-ghost-and-proofs.md](./references/contracts-ghost-and-proofs.md): [Assurance Tiers](./references/contracts-ghost-and-proofs.md#five-tier-spark-assurance-roadmap) | [Potentially_Invalid & Relaxed_Init](./references/contracts-ghost-and-proofs.md#potentially-invalid-data-and-relaxed-initialization) | [Ghost Levels](./references/contracts-ghost-and-proofs.md#multi-level-ghost-code-and-binary-stripping) | [Termination & Exit](./references/contracts-ghost-and-proofs.md#termination-variants-and-exceptional-exit-contracts) | [SPARKlib](./references/contracts-ghost-and-proofs.md#sparklib-containers-big-numbers-and-lemmas) | [Loops & Annotate](./references/contracts-ghost-and-proofs.md#loop-invariants-and-pragma-annotate-taxonomy)
   - [concurrency-mmio-and-c-abi.md](./references/concurrency-mmio-and-c-abi.md): [Ravenscar vs Jorvik](./references/concurrency-mmio-and-c-abi.md#ravenscar-versus-jorvik-concurrency-profiles) | [MMIO & 5 Volatile Properties](./references/concurrency-mmio-and-c-abi.md#mmio-representation-clauses-and-five-volatile-properties) | [C23/C++23 ABI](./references/concurrency-mmio-and-c-abi.md#zero-copy-c23-and-cpp23-abi-boundaries) | [Canonical Patterns](./references/concurrency-mmio-and-c-abi.md#canonical-jorvik-mailbox-and-halos-safety-patterns)
   - [toolchain-alire-and-ci.md](./references/toolchain-alire-and-ci.md): [Alire Matrix](./references/toolchain-alire-and-ci.md#alire-211-and-gnat-fsf-16-crate-matrix) | [GPR & Prove Switches](./references/toolchain-alire-and-ci.md#gpr-compiler-overflow-modes-and-prove-switches) | [SARIF & Audit CLI](./references/toolchain-alire-and-ci.md#sarif-output-and-audit-spark-proofs-cli) | [CMake 4.5](./references/toolchain-alire-and-ci.md#hybrid-alire-and-cmake-45-integration)
-- **Gold-Proved Alire Template (`./examples/`)**: [alire.toml](./examples/alire.toml) (`gnatprove = "^16.2.0"`, `^16.1.0` fallback on `glibc < 2.38`), `./examples/halos_spark_safety.gpr`, [gnat.adc](./examples/gnat.adc), `./examples/src/halos_safety_gate.ads`, `./examples/src/halos_safety_gate.adb`, `./examples/src/fsi_watchdog_mmio.ads`, `./examples/src/fsi_watchdog_mmio.adb`
+- **Gold-Proved Alire Template (`./examples/`)**: [alire.toml](./examples/alire.toml) (`gnat = ">=16.1"`, `gnatprove = ">=16.2.0"`; `16.1.0` legacy-host fallback note on Linux `glibc < 2.38`), `./examples/halos_spark_safety.gpr`, [gnat.adc](./examples/gnat.adc), `./examples/src/halos_safety_gate.ads`, `./examples/src/halos_safety_gate.adb`, `./examples/src/fsi_watchdog_mmio.ads`, `./examples/src/fsi_watchdog_mmio.adb`
 - **Proof-Audit & Verification Scripts (`./scripts/`)**: `./scripts/audit_spark_proofs.py` | `./scripts/verify_spark_ada.sh`
 - **Subagent & Glob Rule**: Delegate clean-context proof and LRM/SPARK RM review to read-only subagent `spark-proof-verifier` (`agents/spark-proof-verifier.md`); glob rule `rules/spark-safety.md` activates automatically on `*.ads`, `*.adb`, `*.gpr`, `alire.toml`, and `gnat.adc` (`0` idle tokens otherwise).
 
@@ -154,7 +158,7 @@ Before committing or opening a PR (`/github-flow-lifecycle`), verify validation 
 # 1. Validation compile (-gnat2022 -gnata -gnatVa -gnato11 -gnatwe)
 alr --non-interactive build --validation
 
-# 2. Deductive proof (--level=2 dev; --level=4 CI; FSF 16.2 ships cvc5, z3, altergo - no colibri)
+# 2. Deductive proof (--level=2 dev; --level=4 CI; gnatprove >= 16.2.0 ships cvc5, z3, altergo - no colibri)
 alr --non-interactive gnatprove \
   --level=4 --prover=cvc5,z3,altergo \
   --checks-as-errors=on --proof-warnings=on --warnings=error --report=all -j0

@@ -1,0 +1,79 @@
+with "config/halos_telemetry_hub_config.gpr";
+
+project Halos_Telemetry_Hub is
+
+   Build_Profile : Halos_Telemetry_Hub_Config.Build_Profile_Kind :=
+     External ("BUILD_PROFILE", Halos_Telemetry_Hub_Config.Build_Profile);
+
+   type Sanitizer_Mode_Kind is ("none", "asan_ubsan", "tsan", "coverage");
+   Sanitizer_Mode : Sanitizer_Mode_Kind :=
+     External ("SANITIZER_MODE", "none");
+
+   for Languages use ("Ada");
+   for Source_Dirs use ("src/");
+   for Object_Dir use "obj/" & Build_Profile & "/" & Sanitizer_Mode;
+   for Create_Missing_Dirs use "True";
+   for Library_Name use "halos_telemetry_hub";
+   for Library_Dir use "lib/" & Build_Profile & "/" & Sanitizer_Mode;
+   for Library_Kind use "static";
+
+   Profile_Switches := ();
+   case Build_Profile is
+      when "development" | "validation" =>
+         Profile_Switches := ("-gnata", "-gnateE", "-gnato13", "-gnatVa");
+      when "release" =>
+         Profile_Switches := ("-O2", "-gnato");
+   end case;
+
+   Sanitizer_Switches := ();
+   case Sanitizer_Mode is
+      when "none" =>
+         null;
+      when "asan_ubsan" =>
+         Sanitizer_Switches :=
+           ("-fsanitize=address,undefined", "-fno-omit-frame-pointer");
+      when "tsan" =>
+         Sanitizer_Switches :=
+           ("-fsanitize=thread", "-fno-omit-frame-pointer");
+      when "coverage" =>
+         Sanitizer_Switches := ("--coverage");
+   end case;
+
+   package Compiler is
+      case Build_Profile is
+         when "validation" =>
+            for Local_Configuration_Pragmas use "gnat_validation.adc";
+         when "development" | "release" =>
+            for Local_Configuration_Pragmas use "gnat.adc";
+      end case;
+
+      for Default_Switches ("Ada") use
+        Halos_Telemetry_Hub_Config.Ada_Compiler_Switches &
+        ("-gnat2022",
+         "-gnatW8",
+         "-gnaty3aAbBcefhiIklnOprStux",
+         "-gnatyM100",
+         "-gnatwa",
+         "-gnatwe",
+         "-fstack-usage",
+         "-Wstack-usage=16384",
+         "-gnatR2jms") &
+        Profile_Switches &
+        Sanitizer_Switches;
+   end Compiler;
+
+   package Binder is
+      case Build_Profile is
+         when "validation" =>
+            for Switches ("Ada") use ("-Es", "-Sin");
+         when "development" | "release" =>
+            for Switches ("Ada") use ("-Es");
+      end case;
+   end Binder;
+
+   package Format is
+      for Width ("Ada") use "100";
+      for Indentation ("Ada") use "3";
+   end Format;
+
+end Halos_Telemetry_Hub;

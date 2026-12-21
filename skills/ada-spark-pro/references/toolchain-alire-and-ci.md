@@ -1,4 +1,4 @@
-# Alire Toolchain, GNATprove 16.2 Switches, and CMake 4.5 Integration
+# Alire Toolchain, GNATprove >= 16.2.0 Switches, and CMake 4.5 Integration
 
 This reference specifies the verified **December 2026 Alire (`alr 2.1.1+`)** crate matrix, `.gpr` compiler/overflow/prover switches, automatic **SARIF** output and the bundled `../scripts/audit_spark_proofs.py` verification CLI, and incremental **CMake 4.5+** Stand-Alone Library integration. Return to [SKILL.md](../SKILL.md) for top-level decision trees and [alire.toml](../examples/alire.toml) / `../examples/halos_spark_safety.gpr` for copy-ready project templates.
 
@@ -9,11 +9,11 @@ Always invoke `gprbuild`, `gnatprove`, and `gnatformat` through `alr` (`PATH="$H
 | Role | Alire Crate & Verified Version (`stable-1.4.0`) | Architecture & Platform Notes |
 | :--- | :--- | :--- |
 | **Package & Toolchain CLI** | `alr 2.1.1+` ([alire.ada.dev/docs](https://alire.ada.dev/docs/)) | Never hardcode machine-local toolchain directories in `.gpr` or CMake files. |
-| **Native Ada 2022 Compiler** | `gnat_native = "16.1.0"` (`gnat = ">=16.1"`) | GCC 16.1 FSF Ada 2022 (`SPARK 25` + `SPARK 26` front-end support) on Linux & macOS. |
-| **64-Bit Arm Bare-Metal** | `gnat_aarch64_elf = "16.1.0"` | 64-bit Armv8-A / Armv8-R / Armv9 safety islands (`light-cortex-a*` / `light-tasking-*`). |
-| **32-Bit Arm Bare-Metal** | `gnat_arm_elf = "16.1.0"` | 32-bit Arm Cortex-R52 / Cortex-M real-time safety microcontrollers. |
-| **64-Bit RISC-V Bare-Metal** | `gnat_riscv64_elf = "16.1.0"` | 64-bit RISC-V (including RVA23 & Functional Safety Island MCUs). |
-| **Formal Verification Engine** | `gnatprove = "^16.2.0"` (`16.2.0` Nov 2026) | Ships **Why3 + `cvc5 1.4.2`, `Z3 5.4.1`, `Alt-Ergo v2.6.5`**. **No `colibri` binary is shipped in FSF builds** (never pass `colibri` in `--prover=`). Linux `16.2.0` `z3` links `glibc >= 2.38` (`x86_64`) / `2.39` (`aarch64`, Ubuntu 24.04+); use `gnatprove = "^16.1.0"` fallback on legacy `glibc < 2.38` Linux hosts. |
+| **Native Ada 2022 Compiler** | `gnat = ">=16.1"` (`gnat_native >= 16.1.0` Linux; `gnat_native = "16.2.0-pre0"`+ macOS `27.0+`) | [alire-project/GNAT-FSF-builds](https://github.com/alire-project/GNAT-FSF-builds/releases) GCC 16 FSF Ada 2022 (`SPARK 25` + `SPARK 26`): **Linux** (`x86_64`, `aarch64`) uses **`gnat-16.1.0-1+`**; **macOS `27.0+`** (e.g., macOS `27.3` Apple Silicon) **requires `gnat-16.2.0-pre0+`** to fix macOS 27 SDK/build issues (macOS 15/26 used `gnat-16.1.0-1+`; select via `alr toolchain --select gnat_native=16.2.0-pre0`). Both macOS `gnat_native 16.1` and `16.2.0-pre0+` omit `libtsan`/`liblsan` (`ASAN_OPTIONS=detect_leaks=0:halt_on_error=1` + `GNAT.Debug_Pools`). |
+| **64-Bit Arm Bare-Metal** | `gnat_aarch64_elf >= 16.1.0` (`gnat-16.1.0-1+`) | 64-bit Armv8-A / Armv8-R / Armv9 safety islands (`light-cortex-a*` / `light-tasking-*`). |
+| **32-Bit Arm Bare-Metal** | `gnat_arm_elf >= 16.1.0` (`gnat-16.1.0-1+`) | 32-bit Arm Cortex-R52 / Cortex-M real-time safety microcontrollers. |
+| **64-Bit RISC-V Bare-Metal** | `gnat_riscv64_elf >= 16.1.0` (`gnat-16.1.0-1+`) | 64-bit RISC-V (including RVA23 & Functional Safety Island MCUs). |
+| **Formal Verification Engine** | `gnatprove = ">=16.2.0"` (`gnatprove-16.2.0-1+` Nov 2026) | Ships **Why3 + `cvc5 1.4.2`, `Z3 5.4.1`, `Alt-Ergo v2.6.5`**. **No `colibri` binary is shipped in FSF builds** (never pass `colibri` in `--prover=`). Linux `16.2.0` `z3` links `glibc >= 2.38` (`x86_64`) / `2.39` (`aarch64`, Ubuntu 24.04+); `16.1.0` is retained strictly as a legacy-host fallback only for external Linux hosts with `glibc < 2.38`. |
 | **Formal Companion Library** | `sparklib = "^16.1.0"` (`16.1.0`) | Set `SPARKLIB_MODE = "light"` and `SPARKLIB_BUILD = "Production"` in `[gpr-set-externals]` whenever `No_Allocators` / `No_Secondary_Stack` apply (`"full"` compiles heap/`Controlled` containers; project assertions stay active via `gnat.adc`). |
 | **Multilanguage Builder** | `gprbuild = "26.0.1"` ([gprbuild_ug.html](https://docs.adacore.com/gprbuild-docs/html/gprbuild_ug.html)) | Coordinates Ada 2022, C23, and ASM builds plus Stand-Alone Library encapsulation. |
 | **Formatter & Unit Tests** | `gnatformat = "26.0.0"` / `gnatformat_bin = "26.0.0"`, `aunit = "26.0.0"` | Prefer prebuilt `gnatformat_bin` in CI to avoid compiling Libadalang from source. |
@@ -59,7 +59,7 @@ project Halos_Spark_Safety is
    package Prove is
       for Proof_Switches ("Ada") use
         ("--mode=all",                  --  Stone + Bronze + Silver + Gold
-         "--prover=cvc5,z3,altergo",    --  FSF 16.2 SMT portfolio (never add colibri)
+         "--prover=cvc5,z3,altergo",    --  gnatprove >= 16.2.0 SMT portfolio (never add colibri)
          "--checks-as-errors=on",       --  Exit non-zero on any unproved VC!
          "--proof-warnings=on",         --  Detect vacuous preconditions & dead branches
          "--warnings=error",            --  Fail on flow/proof warnings
@@ -76,7 +76,7 @@ end Halos_Spark_Safety;
 
 Understanding `--level` ([en/source/how_to_run_gnatprove.html](https://docs.adacore.com/spark2014-docs/html/ug/en/source/how_to_run_gnatprove.html)) prevents premature waivers when `--level=2` hits a step limit:
 
-| `--level` | Prover Sequence (`FSF 16.2`) | Per-VC Timeout / Step Budget | Recommended Usage |
+| `--level` | Prover Sequence (`gnatprove >= 16.2.0`) | Per-VC Timeout / Step Budget | Recommended Usage |
 | :---: | :--- | :--- | :--- |
 | **`0`** | `cvc5` only | ~1 s (fast 1-prover smoke pass) | Rapid syntax + trivial AoRTE check on large crates (`-u <file.adb>`). |
 | **`1`** | `cvc5`, `z3` (`per_check`) | ~1-2 s, counterexamples off by default | Tight edit-compile-prove inner loop. |
@@ -90,7 +90,7 @@ Targeted debugging switches: `-u <unit.adb>` (single unit), `--limit-line=<file>
 
 ## SARIF Output and Audit SPARK Proofs CLI
 
-`gnatprove 16.2.0` (`SPARK 26`) automatically writes `<obj_dir>/gnatprove/gnatprove.sarif` (SARIF v2.1.0 with rule IDs, physical locations, and counterexample paths) alongside `<obj_dir>/gnatprove/gnatprove.out`. Instead of dumping raw thousand-line proof logs into context, execute the stdlib-only Python `>= 3.14` / `3.15` black-box CLI `../scripts/audit_spark_proofs.py`:
+`gnatprove >= 16.2.0` (`gnatprove-16.2.0-1+`, `SPARK 26`) automatically writes `<obj_dir>/gnatprove/gnatprove.sarif` (SARIF v2.1.0 with rule IDs, physical locations, and counterexample paths) alongside `<obj_dir>/gnatprove/gnatprove.out`. Instead of dumping raw thousand-line proof logs into context, execute the stdlib-only Python `>= 3.14` / `3.15` black-box CLI `../scripts/audit_spark_proofs.py`:
 
 ```bash
 # Supported CLI flags:

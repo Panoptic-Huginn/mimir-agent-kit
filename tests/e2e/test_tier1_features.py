@@ -679,16 +679,18 @@ def test_f8_prompt_cross_skill_links_resolve() -> None:
         for match in skill_ref_pattern.finditer(content):
             ref = match.group(1)
             if ref in {
+                "ada-pro",
+                "ada-spark-pro",
+                "c-pro",
+                "cmake-pro",
+                "cpp-pro",
                 "github-flow-lifecycle",
                 "github-ops",
-                "python-pro",
-                "c-pro",
-                "cpp-pro",
-                "ada-spark-pro",
-                "cmake-pro",
+                "go-pro",
                 "jupyter-pro",
-                "marimo-pro",
                 "marimo-pair",
+                "marimo-pro",
+                "python-pro",
                 "rust-pro",
             }:
                 assert ref in discovered, (

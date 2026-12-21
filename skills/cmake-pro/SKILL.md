@@ -12,7 +12,8 @@ Build deterministic, target-based **CMake 4.5+** (November 2026) software system
 
 ## Related Skills
 
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`alr 2.1.1+`, `gnat_native=16.1.0`, `gnatprove=16.1.0`) encapsulated static libraries via `cmake/SparkTargets.cmake` and `install(... BUILD_DEPENDS ...)`.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`alr 2.1.1+`, `gnat >= 16.1` [`gnat-16.1.0-1+` Linux / `gnat-16.2.0-pre0+` macOS `27.0+`], `gnatformat`, `AUnit`) static/shared Alire libraries imported into CMake 4.5+ targets via `Convention => C` headers.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`alr 2.1.1+`, `gnat >= 16.1`, `gnatprove >= 16.2.0`) encapsulated static libraries via `cmake/SparkTargets.cmake` and `install(... BUILD_DEPENDS ...)`.
 - **`/c-pro`**: Modern ISO C23 (`CMAKE_C_STANDARD 23`, `<stdbit.h>` probes, dual-language `extern "C"` ABI headers) for real-time OS and safety kernels.
 - **`/cpp-pro`**: Modern ISO C++23 (`LLVM/Clang 23.1.5`), `-fno-exceptions -fno-rtti` defaults, C++ modules ban for determinism, and the Linux `libstdc++` vs. macOS `libc++` native standard library ABI rule.
 - **`/rust-pro`**: Rust 1.99.1+ (`edition = "2024"`, `#![no_std]` capable) via Cargo, Corrosion, and Crubit `cpp_api_from_rust` / C ABI interop (`CMAKE_EXPERIMENTAL_RUST` remains experimental in CMake 4.5).
@@ -31,7 +32,7 @@ Build deterministic, target-based **CMake 4.5+** (November 2026) software system
 ## Do not use this skill when
 
 - Maintaining pure Makefile, Meson, Bazel, or standalone Cargo builds without CMake integration.
-- Authoring application logic without build-system changes (use `/c-pro`, `/cpp-pro`, `/rust-pro`, or `/ada-spark-pro`).
+- Authoring application logic without build-system changes (use `/c-pro`, `/cpp-pro`, `/rust-pro`, `/ada-pro`, or `/ada-spark-pro`).
 
 ---
 
@@ -134,7 +135,7 @@ Configuring a CMake 4.5+ build environment?
 Integrating non-C++ targets into CMake 4.5?
 ├── ISO C23 (/c-pro) --------------> `CMAKE_C_STANDARD 23`, probe `<stdbit.h>`, dual `extern "C"` headers.
 ├── Rust 1.99.1+ (/rust-pro) ------> Cargo + Corrosion + Crubit `cpp_api_from_rust` (or `cxx`/`extern "C"`).
-├── SPARK Ada 2022 (/ada-spark-pro)> `cmake/SparkTargets.cmake` (`alr -n gnatprove` + `install(... BUILD_DEPENDS)`).
+├── Ada 2022 (/ada-pro) / SPARK (/ada-spark-pro) -> `cmake/SparkTargets.cmake` (`alr build` / `gnatprove` + `install(... BUILD_DEPENDS)`).
 └── Python 3.14.7 (/python-pro) ---> `find_package(Python 3.14 ...)` + `nanobind_add_module` (no `LIBRARY DESTINATION`).
 ```
 

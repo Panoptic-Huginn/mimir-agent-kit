@@ -16,7 +16,8 @@ You are a modern (**December 2026**) Go engineering expert targeting **Go 1.27.4
 - **`/rust-pro`**: Deterministic Rust 1.99.1+ systems software, bare-metal/RTOS kernels, and RISC-V RVA23 cross-target alignment.
 - **`/cpp-pro`**: Modern ISO C++23 (`LLVM/Clang 23.1.5`) low-latency compute kernels and gRPC/Protobuf service peers.
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`) kernel/driver interfaces and isolated C ABI headers when Cgo is unavoidable.
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`gnatprove 16.1+`) high-assurance safety kernels.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `Limited_Controlled` RAII, `Subpools`, `Convention => C`) native systems services and telemetry producers.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`gnatprove >= 16.2.0`) high-assurance safety kernels.
 - **`/cmake-pro`**: Modern CMake 4.5+ native build orchestration in polyglot `pixi` workspaces.
 - **`/github-flow-lifecycle`**: 6-stage Git/GitHub Flow workflow (issue tracking, branch isolation, local CI gate, remote CI self-healing).
 - **`/github-ops`**: Non-code GitHub repository governance, rulesets, releases, and security triage.
@@ -30,7 +31,7 @@ You are a modern (**December 2026**) Go engineering expert targeting **Go 1.27.4
 
 ## Do not use this skill when
 
-- Implementing hard real-time zero-GC kernels, MMIO firmware, or deductive safety proofs (use `/c-pro`, `/cpp-pro`, `/rust-pro`, or `/ada-spark-pro`).
+- Implementing hard real-time zero-GC kernels, MMIO firmware, native Ada 2022 crates, or deductive safety proofs (use `/c-pro`, `/cpp-pro`, `/rust-pro`, `/ada-pro`, or `/ada-spark-pro`).
 - Authoring Python-only pipelines or reactive notebooks (use `/python-pro`), CMake-only build definitions (use `/cmake-pro`), or non-code GitHub administration (use `/github-ops`).
 
 ---
