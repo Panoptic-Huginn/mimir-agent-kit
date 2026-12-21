@@ -2089,6 +2089,97 @@ def test_sup004_renovate_rejects_explicit_dependency_dashboard(
     assert rep_fixed.is_clean
 
 
+def test_sup004_renovate_requires_null_minimum_release_age_on_lockfile_maintenance(
+    tmp_path: Path,
+) -> None:
+    """SUP004: Require lockFileMaintenance.minimumReleaseAge=null when top-level minimumReleaseAge is set (#66)."""
+    renovate_file = tmp_path / "renovate.jsonc"
+    lock_maint_cfg: dict[str, Any] = {
+        "enabled": True,
+        "schedule": ["before 6am on monday"],
+    }
+    stalled_cfg: dict[str, Any] = {
+        "extends": ["config:best-practices", "helpers:pinGitHubActionDigestsToSemver"],
+        "minimumReleaseAge": "7 days",
+        "pre-commit": {"enabled": True},
+        "lockFileMaintenance": lock_maint_cfg,
+    }
+    renovate_file.write_text(json.dumps(stalled_cfg), encoding="utf-8")
+    rep_missing = ValidationReport()
+    validate_renovate_file(renovate_file, rep_missing)
+    sup004_missing = [i for i in rep_missing.issues if i.code == ErrorCode.SUP004]
+    assert len(sup004_missing) == 1
+    assert "lockFileMaintenance.minimumReleaseAge" in sup004_missing[0].message
+
+    lock_maint_cfg["minimumReleaseAge"] = "3 days"
+    renovate_file.write_text(json.dumps(stalled_cfg), encoding="utf-8")
+    rep_non_null = ValidationReport()
+    validate_renovate_file(renovate_file, rep_non_null)
+    assert len([i for i in rep_non_null.issues if i.code == ErrorCode.SUP004]) == 1
+
+    lock_maint_cfg["minimumReleaseAge"] = None
+    renovate_file.write_text(json.dumps(stalled_cfg), encoding="utf-8")
+    rep_clean = ValidationReport()
+    validate_renovate_file(renovate_file, rep_clean)
+    assert rep_clean.is_clean
+
+
+def test_sup004_renovate_enforces_conda_pep440_comma_allowed_versions_and_manager_split(
+    tmp_path: Path,
+) -> None:
+    """SUP004: Reject space-separated Conda/PEP 440 allowedVersions and mixed SemVer+Conda rules (#66)."""
+    renovate_file = tmp_path / "renovate.jsonc"
+    mixed_cfg: dict[str, Any] = {
+        "extends": ["config:best-practices", "helpers:pinGitHubActionDigestsToSemver"],
+        "pre-commit": {"enabled": True},
+        "packageRules": [
+            {
+                "matchManagers": ["github-actions", "pep621", "pixi"],
+                "matchPackageNames": ["actions/python-versions", "python"],
+                "allowedVersions": ">=3.15 <3.16",
+            },
+            {
+                "matchManagers": ["pixi", "pep621", "pep723"],
+                "matchPackageNames": ["jax"],
+                "allowedVersions": ">=0.12.0.1 <0.12.1",
+            },
+        ],
+    }
+    renovate_file.write_text(json.dumps(mixed_cfg), encoding="utf-8")
+    rep_bad = ValidationReport()
+    validate_renovate_file(renovate_file, rep_bad)
+    sup004_bad = [i for i in rep_bad.issues if i.code == ErrorCode.SUP004]
+    assert len(sup004_bad) == 2
+    assert any("mixes SemVer managers" in i.message for i in sup004_bad)
+    assert any("space-separated allowedVersions" in i.message for i in sup004_bad)
+
+    clean_cfg: dict[str, Any] = {
+        "extends": ["config:best-practices", "helpers:pinGitHubActionDigestsToSemver"],
+        "pre-commit": {"enabled": True},
+        "packageRules": [
+            {
+                "matchManagers": ["pep621", "pep723", "pixi"],
+                "matchPackageNames": ["python"],
+                "allowedVersions": ">=3.15,<3.16",
+            },
+            {
+                "matchManagers": ["github-actions"],
+                "matchPackageNames": ["actions/python-versions", "python"],
+                "allowedVersions": ">=3.15 <3.16",
+            },
+            {
+                "matchManagers": ["pixi"],
+                "matchPackageNames": ["jax"],
+                "allowedVersions": "/^0\\.12\\.0(\\.\\d+)?$/",
+            },
+        ],
+    }
+    renovate_file.write_text(json.dumps(clean_cfg), encoding="utf-8")
+    rep_ok = ValidationReport()
+    validate_renovate_file(renovate_file, rep_ok)
+    assert rep_ok.is_clean
+
+
 def test_sup003_rejects_push_workflow_pre_commit_without_skip_no_commit_to_branch(
     tmp_path: Path,
 ) -> None:

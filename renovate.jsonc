@@ -3,19 +3,28 @@
   // Mend Renovate Community Edition configuration for mimir-agent-kit.
   // Maintains immutable 40-char commit SHA pins on GitHub Actions and pre-commit
   // hooks, SHA-256 digests on MCP container images, exact versions on MCP PyPI/npm
-  // runners, and >= lower-bound updates across pyproject.toml and pixi.toml with a
-  // 7-day supply-chain cooldown matching pixi.toml's exclude-newer policy.
+  // runners, >= lower-bound updates across pyproject.toml, PEP 723 scripts, and
+  // pixi.toml, and weekly pixi.lock maintenance with a 7-day supply-chain cooldown.
   //
   // Notes:
-  // 1. Hosted Mend Renovate Community Edition does not permit running `pixi lock`
-  //    (`allowedUnsafeExecutions`), so `pyproject.toml` and `pixi.toml` use `>=`
-  //    lower bounds (`rangeStrategy: "auto"`) while `.github/workflows/pixi-update.yml`
-  //    refreshes `pixi.lock` weekly in CI.
-  // 2. The Dependency Dashboard is inherited from `config:best-practices`
+  // 1. Hosted Mend Renovate (`renovate[bot]` v44.262+ / v45+) natively executes
+  //    `pixi` `lockFileMaintenance` and opens GitHub App Pull Requests directly in
+  //    `Panoptic-Huginn` (satisfying GHEC `GITHUB_TOKEN` PR policy and triggering
+  //    `pull_request` CI checks, retiring `.github/workflows/pixi-update.yml`).
+  //    Because synthetic `lockFileMaintenance` updates lack per-package
+  //    `releaseTimestamp` metadata, `lockFileMaintenance.minimumReleaseAge` must be
+  //    `null` so top-level `minimumReleaseAge` does not stall lockfile refreshes,
+  //    while `pixi.toml` natively enforces the 7-day cooldown via
+  //    `exclude-newer = { cutoff = "7d" }` and `pypi-exclude-newer = { cutoff = "7d" }`.
+  // 2. Renovate's `pixi` (`versioning="conda"`, Rattler `VersionSpec`), `pep621`,
+  //    and `pep723` (`versioning="pep440"`) managers require comma-separated
+  //    compound `allowedVersions` ranges (`>=A,<B`), whereas `github-actions`
+  //    (`node-semver`) requires space-separated ranges (`>=A <B`). Never combine
+  //    them in a single compound-range `packageRule`.
+  // 3. The Dependency Dashboard is inherited from `config:best-practices`
   //    (-> `config:recommended` -> `:dependencyDashboard`). Do NOT set
-  //    `dependencyDashboard` explicitly: the hosted Renovate app requires a boolean
-  //    while newer Renovate CLIs migrate it to an object, so any explicit value
-  //    breaks one of them (see #23).
+  //    `dependencyDashboard` explicitly: the hosted Renovate app and Renovate CLIs
+  //    differ on boolean vs. object schema (see #23 / SUP004).
   "description": "Renovate configuration for mimir-agent-kit",
   "extends": [
     "config:best-practices",
@@ -34,6 +43,13 @@
   },
   "pre-commit": {
     "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "minimumReleaseAge": null,
+    "schedule": [
+      "before 6am on monday"
+    ]
   },
   "customManagers": [
     {
@@ -97,15 +113,35 @@
   ],
   "packageRules": [
     {
-      "description": "Keep Python and libpython on 3.15.x (>=3.15, <3.16) across GitHub Actions, pyproject.toml, and pixi.toml",
+      "description": "Suppress false-positive 1-year abandonment warnings on mature slow-cadence foundational packages",
+      "matchPackageNames": [
+        "pyyaml",
+        "taplo",
+        "pre-commit/pre-commit-hooks"
+      ],
+      "abandonmentThreshold": null
+    },
+    {
+      "description": "Keep Python and libpython on 3.15.x (>=3.15,<3.16) across pyproject.toml, PEP 723 scripts, and pixi.toml",
       "matchManagers": [
-        "github-actions",
         "pep621",
+        "pep723",
         "pixi"
       ],
       "matchPackageNames": [
-        "actions/python-versions",
         "libpython",
+        "python"
+      ],
+      "allowedVersions": ">=3.15,<3.16",
+      "rangeStrategy": "auto"
+    },
+    {
+      "description": "Keep Python on 3.15.x (>=3.15 <3.16) in GitHub Actions workflows",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "actions/python-versions",
         "python"
       ],
       "allowedVersions": ">=3.15 <3.16",
@@ -122,7 +158,7 @@
       "allowedVersions": "<=0.9.3"
     },
     {
-      "description": "Cap pyyaml at <=6.0.3 across PEP 621 and Pixi until conda-forge publishes 6.0.4",
+      "description": "Cap pyyaml at <=6.0.3 across PEP 621 and Pixi until conda-forge publishes cp315 builds beyond 6.0.3",
       "matchManagers": [
         "pep621",
         "pixi"
@@ -133,9 +169,10 @@
       "allowedVersions": "<=6.0.3"
     },
     {
-      "description": "Enforce a 7-day minimum release age cooldown across PEP 621 and Pixi dependencies",
+      "description": "Enforce a 7-day minimum release age cooldown across PEP 621, PEP 723, and Pixi dependencies",
       "matchManagers": [
         "pep621",
+        "pep723",
         "pixi"
       ],
       "minimumReleaseAge": "7 days"
@@ -193,9 +230,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Group Pixi and PEP 621 minor and patch dependency updates into a single weekly pull request",
+      "description": "Group Pixi, PEP 621, and PEP 723 minor and patch dependency updates into a single weekly pull request",
       "matchManagers": [
         "pep621",
+        "pep723",
         "pixi"
       ],
       "matchUpdateTypes": [

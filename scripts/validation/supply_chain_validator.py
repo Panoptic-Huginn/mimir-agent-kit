@@ -35,6 +35,11 @@ _PEP508_REQ_PATTERN = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[A-Za-z0-9,._\s-]+\])?\s*(.*)$"
 )
 _DISALLOWED_BOUND_OPERATORS: tuple[str, ...] = ("<=", "<", "~=", "==", "!=")
+_REGEX_PREDICATE_PATTERN = re.compile(r"^/.+/[a-z]*$")
+_WHITESPACE_COMPOUND_OP_PATTERN = re.compile(r"\s+(?:>=|<=|==|!=|~=|>|<|=)")
+_CONDA_PEP440_MANAGERS: frozenset[str] = frozenset({"pixi", "pep621", "pep723"})
+_CONDA_PEP440_DATASOURCES: frozenset[str] = frozenset({"conda", "pypi"})
+_SEMVER_ACTION_MANAGERS: frozenset[str] = frozenset({"github-actions"})
 SHADOWING_RENOVATE_PATHS: tuple[str, ...] = (
     "renovate.json",
     "renovate.json5",
@@ -467,7 +472,37 @@ def validate_renovate_file(renovate_file: Path, report: ValidationReport) -> Non
             suggestion="Remove 'dependencyDashboard' and inherit it from the 'config:best-practices' preset.",
         )
 
+    # Synthetic `lockFileMaintenance` tasks lack per-package `releaseTimestamp` metadata, so
+    # inheriting a non-null top-level `minimumReleaseAge` stalls lockfile maintenance PRs unless
+    # `lockFileMaintenance.minimumReleaseAge` is explicitly set to `null`.
+    lock_maint = data.get("lockFileMaintenance")
+    if (
+        isinstance(lock_maint, dict)
+        and lock_maint.get("enabled") is True
+        and data.get("minimumReleaseAge") is not None
+        and (
+            "minimumReleaseAge" not in lock_maint
+            or lock_maint.get("minimumReleaseAge") is not None
+        )
+    ):
+        report.add(
+            code=ErrorCode.SUP004,
+            message=(
+                f"{renovate_file.name} enables 'lockFileMaintenance' alongside top-level "
+                f"'minimumReleaseAge' ({data.get('minimumReleaseAge')!r}) without setting "
+                "'lockFileMaintenance.minimumReleaseAge' to null; synthetic lockfile "
+                "maintenance tasks lack releaseTimestamp metadata and will stall."
+            ),
+            severity=Severity.ERROR,
+            path=renovate_file,
+            suggestion=(
+                "Set '\"minimumReleaseAge\": null' inside 'lockFileMaintenance' in renovate.jsonc "
+                "(relying on pixi.toml exclude-newer / pypi-exclude-newer for lockfile cooldowns)."
+            ),
+        )
+
     # Verify runner package rules with range filtering specify compatible versioning (pep440)
+    # and Conda/PEP 440 package rules use comma-separated compound specifiers.
     package_rules = data.get("packageRules", [])
     if isinstance(package_rules, list):
         for rule in package_rules:
@@ -490,6 +525,66 @@ def validate_renovate_file(renovate_file: Path, report: ValidationReport) -> Non
                     path=renovate_file,
                     suggestion="Set 'versioning': 'pep440' in the github-runners ubuntu packageRule in renovate.jsonc.",
                 )
+
+            allowed_versions = rule.get("allowedVersions")
+            if isinstance(allowed_versions, str):
+                stripped_allowed = allowed_versions.strip()
+                if stripped_allowed and not _REGEX_PREDICATE_PATTERN.match(
+                    stripped_allowed
+                ):
+                    raw_managers = rule.get("matchManagers", [])
+                    managers_set = (
+                        {m for m in raw_managers if isinstance(m, str)}
+                        if isinstance(raw_managers, list)
+                        else set()
+                    )
+                    datasources_set = (
+                        {d for d in datasources if isinstance(d, str)}
+                        if isinstance(datasources, list)
+                        else set()
+                    )
+                    targets_conda_pep440 = bool(
+                        (managers_set & _CONDA_PEP440_MANAGERS)
+                        or (datasources_set & _CONDA_PEP440_DATASOURCES)
+                    )
+                    targets_semver_actions = bool(
+                        managers_set & _SEMVER_ACTION_MANAGERS
+                    )
+
+                    if targets_conda_pep440 and targets_semver_actions:
+                        report.add(
+                            code=ErrorCode.SUP004,
+                            message=(
+                                f"{renovate_file.name} packageRule mixes SemVer managers "
+                                f"({sorted(managers_set & _SEMVER_ACTION_MANAGERS)}) with Conda/PEP 440 "
+                                f"managers ({sorted(managers_set & _CONDA_PEP440_MANAGERS)}) on "
+                                f"allowedVersions '{allowed_versions}'; split them into separate rules."
+                            ),
+                            severity=Severity.ERROR,
+                            path=renovate_file,
+                            suggestion=(
+                                "Split github-actions (space-separated SemVer) and pixi/pep621/pep723 "
+                                "(comma-separated Conda/PEP 440) allowedVersions into separate packageRules."
+                            ),
+                        )
+                    elif (
+                        targets_conda_pep440
+                        and _WHITESPACE_COMPOUND_OP_PATTERN.search(stripped_allowed)
+                    ):
+                        report.add(
+                            code=ErrorCode.SUP004,
+                            message=(
+                                f"{renovate_file.name} packageRule for Conda/PEP 440 dependencies uses "
+                                f"space-separated allowedVersions '{allowed_versions}', which fails "
+                                "native Conda VersionSpec and PEP 440 parsing."
+                            ),
+                            severity=Severity.ERROR,
+                            path=renovate_file,
+                            suggestion=(
+                                "Use comma-separated compound specifiers (e.g. '>=3.15,<3.16') for "
+                                "pixi, pep621, and pep723 packageRules."
+                            ),
+                        )
 
 
 def validate_no_dependabot_config(repo_root: Path, report: ValidationReport) -> None:

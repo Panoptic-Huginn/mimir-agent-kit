@@ -894,7 +894,11 @@ def test_f11_all_workflows_sha_pinned_and_persist_credentials_false() -> None:
     """Verify all GitHub Actions workflows use 40-char commit SHAs and persist-credentials: false."""
     workflows_dir = REPO_ROOT / ".github" / "workflows"
     wf_files = sorted(workflows_dir.glob("*.yml"))
-    assert {p.name for p in wf_files} >= {"ci.yml", "pixi-update.yml", "scorecard.yml"}
+    wf_names = {p.name for p in wf_files}
+    assert wf_names >= {"ci.yml", "scorecard.yml"}
+    assert "pixi-update.yml" not in wf_names, (
+        "Redundant pixi-update.yml must remain retired in favor of Renovate lockFileMaintenance (#66)"
+    )
 
     sha_line_re = re.compile(
         r"^\s*(?:-\s*)?uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-f]{40})\s+#\s*v\d+"
@@ -1008,11 +1012,33 @@ def test_f11_renovate_config_present_valid_and_dependabot_absent() -> None:
     assert renovate_data.get("pixi") == {"enabled": True}
     assert renovate_data.get("pre-commit") == {"enabled": True}
     assert renovate_data.get("minimumReleaseAge") == "7 days"
-    assert "lockFileMaintenance" not in renovate_data
+    assert renovate_data.get("lockFileMaintenance") == {
+        "enabled": True,
+        "minimumReleaseAge": None,
+        "schedule": ["before 6am on monday"],
+    }
     extends = renovate_data.get("extends", [])
     assert "config:best-practices" in extends
     assert "helpers:pinGitHubActionDigestsToSemver" in extends
     pkg_rules = renovate_data.get("packageRules", [])
+    abandonment_rules = [
+        r
+        for r in pkg_rules
+        if "abandonmentThreshold" in r and r.get("abandonmentThreshold") is None
+    ]
+    assert len(abandonment_rules) == 1
+    assert {"pyyaml", "taplo", "pre-commit/pre-commit-hooks"}.issubset(
+        set(abandonment_rules[0].get("matchPackageNames", []))
+    )
+    pixi_group_rules = [
+        r for r in pkg_rules if r.get("groupSlug") == "pixi-python-dependencies"
+    ]
+    assert len(pixi_group_rules) == 1
+    assert set(pixi_group_rules[0].get("matchManagers", [])) == {
+        "pep621",
+        "pep723",
+        "pixi",
+    }
     ubuntu_rules = [
         r
         for r in pkg_rules

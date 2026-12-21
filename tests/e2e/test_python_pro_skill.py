@@ -747,15 +747,25 @@ def test_t1_27_root_renovate_only_and_min_bounds_dogfooded() -> None:
     assert renovate_data.get("pixi", {}).get("enabled") is True
     assert renovate_data.get("pre-commit", {}).get("enabled") is True
     assert renovate_data.get("minimumReleaseAge") == "7 days"
-    assert "lockFileMaintenance" not in renovate_data
+    lock_maint = renovate_data.get("lockFileMaintenance", {})
+    assert lock_maint.get("enabled") is True
+    assert "minimumReleaseAge" in lock_maint
+    assert lock_maint["minimumReleaseAge"] is None
     py_rules = [
         rule
         for rule in renovate_data.get("packageRules", [])
         if isinstance(rule, dict) and "python" in rule.get("matchPackageNames", [])
     ]
-    assert len(py_rules) == 1
-    assert py_rules[0].get("allowedVersions") == ">=3.15 <3.16"
-    assert py_rules[0].get("rangeStrategy") == "auto"
+    assert len(py_rules) == 2
+    conda_pep_py = next(r for r in py_rules if "pixi" in r.get("matchManagers", []))
+    actions_py = next(
+        r for r in py_rules if r.get("matchManagers") == ["github-actions"]
+    )
+    assert set(conda_pep_py.get("matchManagers", [])) == {"pep621", "pep723", "pixi"}
+    assert conda_pep_py.get("allowedVersions") == ">=3.15,<3.16"
+    assert conda_pep_py.get("rangeStrategy") == "auto"
+    assert actions_py.get("allowedVersions") == ">=3.15 <3.16"
+    assert actions_py.get("rangeStrategy") == "auto"
 
     for pyproject_path in (
         ROOT_PYPROJECT,
@@ -1471,6 +1481,7 @@ def test_t3_08_cross_file_consistency_python_floor_vs_ci_and_renovate() -> None:
     assert root_req == ex_req == ">=3.15"
     assert "./.github/actions/setup-pixi" in ci_raw
     assert ">=3.15,<3.16" in pixi_raw
+    assert ">=3.15,<3.16" in renovate_raw
     assert ">=3.15 <3.16" in renovate_raw
 
 
