@@ -1,0 +1,4 @@
+--  Validation configuration pragmas: ISO Ada 2022 plus out-of-range scalar
+--  poison initialization paired with -gnatVa and binder -Sin (never -gnatI).
+pragma Ada_2022;
+pragma Initialize_Scalars;

@@ -242,7 +242,9 @@ Why `for b.Loop()` is mandatory:
 Design hot-path data structures around Go 1.27's memory subsystem:
 
 - **Green Tea GC spatial locality**: The runtime's span-oriented collector scans memory pages with high cache-line locality rather than chasing scattered object pointers across distant heap spans. Store graph vertices, ring-buffer entries, and routing tables in contiguous value slices (`[]RouteEntry`) with integer indices rather than pointer graphs (`[]*RouteEntry`), and minimize pointer-bearing fields inside hot structs so spans can be marked noscan where possible.
+
 - **Size-specialized `<80`-byte allocator and stack-backed slices**: Go 1.27 uses size-specialized fast paths for small heap allocations under 80 bytes and stack-allocates variable-length or `append`-grown backing arrays when escape analysis proves the slice never outlives the stack frame. Order struct fields from 8-byte down to 1-byte alignment to avoid padding bloat that pushes hot structs above 64 or 80 bytes, and accept caller-owned destination buffers (`AppendText(dst []byte)`) to keep allocations on the stack (`0 allocs/op`).
+
 - **Deterministic ABI layout with `structs.HostLayout`**: The Go specification permits the compiler to reorder or pad ordinary structs unless constrained. Whenever passing structs across Cgo, `ebpf` ringbuffers/maps, Linux `netlink` binary payloads, or MMIO shared memory, place `_ structs.HostLayout` as the first field:
 
   ```go

@@ -18,6 +18,7 @@ You are a modern Python engineering expert targeting **Python 3.15** by default 
 - **`/cpp-pro`**: Modern ISO C++23 compute kernels exported via `nanobind` zero-copy `nb::ndarray` buffers under `pixi`.
 - **`/rust-pro`**: Deterministic Rust 1.99.1+ extensions exported via `maturin` + `PyO3` (`#[pyclass]`/`numpy`).
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`) safety kernels and `ctypes`/`cffi` hardware-in-the-loop (HIL) bindings.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, `Convention => C`) systems crates, `ctypes`/`cffi` bindings, and Pixi quality-audit scripts.
 - **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`gnatprove`, `alr 2.1+`) kernels driven by Python HIL/telemetry harnesses.
 - **`/cmake-pro`**: Modern CMake 4.5+ `nanobind_add_module` targets and shared `pixi` workspaces.
 - **`/github-flow-lifecycle`**: 6-stage Git/GitHub Flow workflow (issue tracking, branch isolation, mandatory local CI gate, remote CI self-healing).
@@ -32,7 +33,7 @@ You are a modern Python engineering expert targeting **Python 3.15** by default 
 ## Do not use this skill when
 
 - The target is an interactive computational notebook deliverable (author via `/marimo-pro` or `/marimo-pair`; maintain legacy `.ipynb` only via `/jupyter-pro`).
-- The target contains zero Python code (use `/cpp-pro`, `/rust-pro`, `/c-pro`, `/ada-spark-pro`, or `/cmake-pro` directly).
+- The target contains zero Python code (use `/cpp-pro`, `/rust-pro`, `/c-pro`, `/ada-pro`, `/ada-spark-pro`, or `/cmake-pro` directly).
 
 ---
 
@@ -67,7 +68,7 @@ Which toolchain, backend, and lockfile fit this workspace?
 │  └─ uv + uv_build + uv.lock -> examples/pyproject.toml (or PEP 751 pylock.toml)
 ├─ Python-first repo needing conda-forge runtime libs (HDF5, OpenBLAS, GDAL)?
 │  └─ pixi (>= 0.84.2) via [tool.pixi.*] in pyproject.toml + pixi.lock
-└─ Polyglot repo (C23, C++23, Rust, SPARK Ada) or pinned native compilers / CUDA?
+└─ Polyglot repo (C23, C++23, Rust, Ada 2022, SPARK Ada) or pinned native compilers / CUDA?
    └─ Standalone pixi.toml + pixi.lock -> examples/pixi.toml
       ├─ C++23 extensions -> scikit-build-core + nanobind
       └─ Rust extensions  -> maturin + PyO3
@@ -85,7 +86,7 @@ Where should interactive computation, FFI, or Git/CI delivery be routed?
 │  └─ /jupyter-pro (maintenance only, or migrate via uvx marimo convert)
 ├─ Native FFI / systems / build orchestration?
 │  └─ /cpp-pro (C++23 nanobind), /rust-pro (PyO3 + maturin),
-│     /c-pro (C23 cffi / ctypes), /ada-spark-pro (SPARK Ada HIL),
+│     /c-pro (C23 cffi / ctypes), /ada-pro (Ada 2022 FFI), /ada-spark-pro (SPARK Ada HIL),
 │     /cmake-pro (CMake 4.5+ nanobind_add_module)
 └─ Git branches, PRs, CI gates, or GitHub governance?
    └─ /github-flow-lifecycle (code/PRs/CI) | /github-ops (org/repo governance)

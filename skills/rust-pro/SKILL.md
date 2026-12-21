@@ -10,6 +10,7 @@ metadata:
 
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`, LLVM Clang 23.1+ & Apple Clang 21.0+) systems code, NVIDIA Halos real-time kernels, zero-copy C-ABI boundary headers, and CERT C / MISRA C compliance.
 - **`/cpp-pro`**: Modern C++23 (`extern "C"` ABI boundaries, Holoscan operators, high-performance compute, Google Test, and Google Benchmark harnesses).
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, `Limited_Controlled` RAII, `Subpools`, `--  SAFETY:` contracts, and zero-copy `Convention => C` ABI interop).
 - **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+` Silver/Gold AoRTE proofs, `alr 2.1+`, Jorvik real-time tasks, and zero-copy C23/C++23 ABI interop).
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11, hybrid CMake + Cargo build integrations, cross-compilation toolchains, and `gersemi`).
 - **`/python-pro`**: Python 3.15 / 3.14 (`pixi` and `uv`) orchestration, `ctypes`/`cffi` hardware-in-the-loop (HIL) test harnesses, and telemetry analysis.
@@ -27,7 +28,7 @@ metadata:
 ## Do not use this skill when
 
 - The task is pure C23 or C++23 without Rust components (use `/c-pro` or `/cpp-pro` instead).
-- The task is formally verified SPARK Ada with deductive proof requirements (use `/ada-spark-pro` instead).
+- The task is idiomatic ISO Ada 2022 or formally verified SPARK Ada (use `/ada-pro` or `/ada-spark-pro` instead).
 - The task is pure CMake build configuration without Rust implementation (use `/cmake-pro` instead).
 - The task is unrelated to Rust or systems programming.
 

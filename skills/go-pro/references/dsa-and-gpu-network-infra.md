@@ -24,7 +24,9 @@ Eliminate open-coded sort, deduplication, and comparison boilerplate by composin
   ```
 
 - **In-place deduplication and cloning**: Sort first, then call `slices.Compact(s)` (or `slices.CompactFunc(s, eq)`). `Compact` automatically zeroes discarded tail slots between the new and old length so pointer elements do not leak in the backing array, while `slices.Clip(s)` sheds excess capacity when retaining a long-lived compact slice. Use `slices.Clone(s)` and `maps.Clone(m)` for defensive copies.
+
 - **Deterministic map traversal**: Go randomizes map iteration order intentionally. Whenever producing canonical output, diffs, or graph traversals from a `map[K]V`, iterate over `slices.Sorted(maps.Keys(m))` (or `slices.SortedFunc(maps.Keys(m), cmpFn)`).
+
 - **Predeclared builtins**: Use variadic `min(a, b, c)` and `max(a, b)` instead of `math.Min`/`math.Max` float conversions, and `clear(m)` / `clear(s)` to reset allocated map buckets or zero slice backing storage for reuse across test cases or request batches.
 
 ### Rune-Safe Windowing and Explicit Iterative Stacks

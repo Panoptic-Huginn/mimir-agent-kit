@@ -14,6 +14,7 @@ You are a modern (**November 2026**) **ISO C++23** (`-std=c++23`) systems and pe
 
 - **`/c-pro`**: Modern ISO C23 (`-std=c23`), zero-copy `extern "C"` ABI boundary headers, DMA/MMIO drivers, and CERT C / MISRA C safety kernels.
 - **`/rust-pro`**: Deterministic Rust 1.99.1+ (`std`/`no_std`/bare-metal, NVIDIA Halos, RISC-V RVA23) integrated via **Crubit** bidirectional C++/Rust bindings or C ABI.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, tagged OOP, `Limited_Controlled` RAII, `Subpools`, `AUnit`) systems libraries linked with C++23 across `extern "C"` / `Convention => C` boundaries.
 - **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+` Silver/Gold proofs, `alr 2.1+`) safety interceptors linked into C++23 via `extern "C"`.
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11, modular `cmake/` modules, `gersemi`, `ccache`, `lld`).
 - **`/python-pro`**: Python 3.15 / 3.14, `nanobind` zero-copy C++ bindings, and telemetry/benchmark analysis; reference `/python-pro` for `pixi` workspace, `conda-forge` channel, and multi-language environment patterns.
@@ -27,7 +28,7 @@ You are a modern (**November 2026**) **ISO C++23** (`-std=c++23`) systems and pe
 
 ## Do not use this skill when
 
-- The task is pure ISO C23 or bare-metal C ABI code (use `/c-pro`), pure Rust (use `/rust-pro`), or formally proved SPARK Ada (use `/ada-spark-pro`).
+- The task is pure ISO C23 or bare-metal C ABI code (use `/c-pro`), pure Rust (use `/rust-pro`), idiomatic Ada 2022 (use `/ada-pro`), or formally proved SPARK Ada (use `/ada-spark-pro`).
 - The task is solely CMake build configuration without C++ authoring (use `/cmake-pro`).
 
 ## Instructions
@@ -92,7 +93,7 @@ See [style_hierarchy_and_overrides.md](./references/style_hierarchy_and_override
   - Reserve `absl::Status` / `absl::StatusOr<T>` for gRPC/Protobuf/control-plane RPC boundaries; keep `std::expected<T, E>` as the universal core and hot-path standard.
 - **C++ / Rust Interop with Crubit (`https://crubit.rs`)**:
   - Use **[Crubit](https://crubit.rs)** (`google/crubit`) for zero-copy, zero-IDL bidirectional C++23 <-> Rust 1.99.1+ (`/rust-pro`) interop (`cpp_api_from_rust` in CMake/Bazel/Cargo and `rust_api_from_cpp` in Bazel). Crubit passes non-`#[repr(C)]` structs/enums by value, maps `Option`/`std::optional`, `Vec`/`std::vector`, `unique_ptr`, `&str`/`rs::StrRef`, traits/operators, and propagates C++ lifetime annotations into Rust's borrow checker (fall back to `cxx` or `extern "C"` if a CMake-only project needs Rust calling C++).
-  - For C23 (`/c-pro`) and SPARK Ada (`/ada-spark-pro`), wrap dual-language `extern "C"` APIs in RAII facades returning `std::expected` (using `std::out_ptr` for `T**` factories). For Python 3.14 (`/python-pro`), use `nanobind` under `pixi`.
+  - For C23 (`/c-pro`), Ada 2022 (`/ada-pro`), and SPARK Ada (`/ada-spark-pro`), wrap dual-language `extern "C"` APIs in RAII facades returning `std::expected` (using `std::out_ptr` for `T**` factories). For Python 3.14 (`/python-pro`), use `nanobind` under `pixi`.
 
 See [modern_cpp23_and_abseil.md](./references/modern_cpp23_and_abseil.md) for complete C++23, coroutine, `std::out_ptr`, Abseil, Google Test, Google Benchmark, and Crubit examples.
 
@@ -165,7 +166,7 @@ Choosing a container or cross-language boundary?
 │   └── Non-owning 1D / ND view -> std::span<T> (by value) / std::mdspan<T, Extents>.
 └── Cross-language interop:
     ├── Rust (/rust-pro) -> Crubit (cpp_api_from_rust / rust_api_from_cpp); cxx or extern "C" if CMake needs Rust->C++.
-    ├── C23 (/c-pro) or SPARK Ada (/ada-spark-pro) -> extern "C" header + std::out_ptr + RAII std::expected facade.
+    ├── C23 (/c-pro), Ada 2022 (/ada-pro), or SPARK Ada (/ada-spark-pro) -> extern "C" header + std::out_ptr + RAII std::expected facade.
     └── Python 3.14 (/python-pro) -> nanobind (nb::ndarray) + pixi.
 ```
 

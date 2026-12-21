@@ -69,6 +69,13 @@ Always enable `-gnat2022` and `pragma Ada_2022;`. Use this normative matrix to s
 | **`Jorvik` & `No_Controlled_Parts`** | [RM-D-13.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-D-13.html), [RM-H-4-1.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-H-4-1.html) | `9`, `13.12` - **Included** | Supported for race-free protected objects and static prevention of hidden finalization overhead. |
 | **Ada 2022 `Global` & `Nonblocking`** | [RM-6-1-2.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-6-1-2.html), [RM-9-5.html](http://www.ada-auth.org/standards/22rm_w_amd1/html/RM-9-5.html) | **Excluded** (Replaced) | Never write ISO Ada 2022 `Global` or `Nonblocking` in SPARK; use SPARK 2014 `Global` and `Depends` below. |
 
+### Hybrid SPARK Core + Idiomatic Ada 2022 Shell Routing (`/ada-pro`)
+
+When a system combines formally proved safety kernels (`SPARK_Mode => On`) with rich host/service abstractions excluded from the SPARK subset (general class-wide OOP dispatching, `Ada.Finalization.Limited_Controlled` RAII, `System.Storage_Pools.Subpools` arenas, standard `Ada.Containers`, runtime `Ada.Numerics.Big_Numbers`, user `Put_Image` formatting, `Bounded_Synchronized_Queues`, or cold-path exception recovery):
+
+- Keep the safety core inside `SPARK_Mode => On` packages proved to Silver/Gold under `/ada-spark-pro` (`audit_spark_proofs.py --strict` + `spark-proof-verifier`).
+- Place the non-SPARK outer application shell (`SPARK_Mode => Off` or standalone pure Ada 2022 crates) under `/ada-pro` (`audit_ada_quality.py --strict` + `ada-idiom-verifier`), crossing into the SPARK core through typed `Pre`/`Post` package specifications.
+
 ---
 
 ## ISO Ada 2022 Global versus SPARK 2014 Global

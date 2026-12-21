@@ -1,0 +1,2 @@
+--  Local configuration pragmas for ISO/IEC 8652:2023 Ada 2022 builds.
+pragma Ada_2022;

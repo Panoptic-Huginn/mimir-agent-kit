@@ -12,6 +12,7 @@ You are a modern (**December 2026**) formal verification and systems architect t
 
 ## Related Skills
 
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 + 2025 Amd. 1 (`GNAT 16.1+`, `Alire 2.1.1+`, tagged OOP, `Limited_Controlled` RAII, `Subpools`, `Ada.Containers`, `AUnit`, ASan/UBSan) for non-SPARK crates and `SPARK_Mode => Off` application shells.
 - **`/c-pro`**: ISO C23 (`-std=c23`) ABI headers, DMA/MMIO drivers, and `Interfaces.C` consumers.
 - **`/cpp-pro`**: ISO C++23 `extern "C"` consumers, robotics operators, and GTest/GBench harnesses.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ bare-metal/RTOS peers and RISC-V RVA23 cross-targets.
@@ -31,6 +32,7 @@ You are a modern (**December 2026**) formal verification and systems architect t
 ## Do not use this skill when
 
 - Working on **Apache Spark / PySpark** big-data analytics workloads.
+- Authoring pure ISO Ada 2022 libraries, services, or `SPARK_Mode => Off` application shells that rely on tagged OOP dispatching, `Limited_Controlled` RAII, `Subpools` arenas, exceptions, or standard `Ada.Containers` without `gnatprove` proofs (use `/ada-pro`, or pair `/ada-spark-pro` for the proved `SPARK_Mode => On` core with `/ada-pro` for the `SPARK_Mode => Off` shell).
 - Working on pure C23 (`/c-pro`), C++23 (`/cpp-pro`), Rust (`/rust-pro`), Go (`/go-pro`), or Python (`/python-pro`) projects without Ada/SPARK units or FFI boundaries.
 
 ---
@@ -102,7 +104,9 @@ How should non-SPARK glue, C23 callers, and MMIO registers cross into SPARK?
 +-- `SPARK_Mode` monotonicity (`On -> Off` is one-way per entity!)
 |   +-- Spec: `with SPARK_Mode => On` (typed contracts, Abstract_State, Global)
 |   +-- Body / private part: `with SPARK_Mode => Off` ONLY on minimal ASM/OS/FFI wrappers;
-|       nested scopes inside `Off` CANNOT re-enable `SPARK_Mode => On`
+|   |   nested scopes inside `Off` CANNOT re-enable `SPARK_Mode => On`
+|   +-- Hybrid architecture: keep safety-critical kernels in proved `SPARK_Mode => On` units
+|       (`/ada-spark-pro`) and route rich OOP, `Subpools`, or I/O shells (`SPARK_Mode => Off`) to `/ada-pro`
 +-- Untrusted C23 / C++23 / IPC / DMA inputs (`Export => True, Convention => C`)
 |   +-- Struct ABI: `Convention => C` records pass by pointer (`const T*` / `T*`, LRM B.3(69/5));
 |   |   use `C_Pass_By_Copy` ONLY when C passes structs by value
