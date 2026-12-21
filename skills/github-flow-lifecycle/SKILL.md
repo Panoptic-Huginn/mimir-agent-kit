@@ -24,8 +24,8 @@ This skill governs end-to-end software delivery whenever repository files are cr
 ## Related Skills
 
 - **`/github-ops`**: Non-code GitHub & GHEC (`Panoptic-Huginn`) repository, ruleset, backlog, Projects v2, security, and release operations.
-- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, `gnatformat`, `AUnit`, ASan/UBSan, `audit_ada_quality.py`) systems software.
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+`, `alr 2.1+`) safety kernels and Silver/Gold proofs.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `gnatformat`, `AUnit`, ASan/UBSan, `audit_ada_quality.py`) systems software.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `gnatprove >= 16.2.0`, `alr 2.1.1+`) safety kernels and Silver/Gold proofs.
 - **`/go-pro`**: Idiomatic Go 1.27.4+ (`pixi` `go-cgo >=1.27.4`, `gofmt`, `go vet`, `go fix -diff`, `go test -race`, Google Go Styleguide, `RISC-V RVA23`) systems and cloud network engineering.
 - **`/python-pro`**: Python 3.15 (3.14 floor) (`uv` and `pixi`), `ruff`, `basedpyright`/`ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, and `rumdl`.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ (`pixi`, `clippy`, `cargo fmt`, Google Rust Styleguide) systems software.

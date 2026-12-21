@@ -8,8 +8,8 @@ metadata:
 
 ## Related Skills
 
-- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, `Limited_Controlled` RAII, `Subpools`, `AUnit`) systems crates and `Interfaces.C` / `Convention => C` (`C_Variadic_N`) FFI consumers.
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT 16.1+`, `gnatprove 16.1+`, `alr 2.1+`) safety-critical robotics kernels (NVIDIA Halos / IGX Thor FSI), Silver/Gold deductive proofs, and zero-copy `Interfaces.C` / C23 ABI interop.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `Limited_Controlled` RAII, `Subpools`, `AUnit`) systems crates and `Interfaces.C` / `Convention => C` (`C_Variadic_N`) FFI consumers.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `gnatprove >= 16.2.0`, `alr 2.1.1+`) safety-critical robotics kernels (NVIDIA Halos / IGX Thor FSI), Silver/Gold deductive proofs, and zero-copy `Interfaces.C` / C23 ABI interop.
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11, `CMAKE_C_STANDARD 23`, `cmake --workflow --preset`, `gersemi`) build system architecture and cross-compilation toolchains.
 - **`/cpp-pro`**: Modern C++23 (`extern "C"` ABI boundaries, C++/C interop, Google Test, and Google Benchmark harnesses).
 - **`/python-pro`**: Python 3.15 / 3.14 (`pixi` and `uv`) orchestration, `ctypes`/`cffi` hardware-in-the-loop (HIL) test harnesses, and benchmark/telemetry analysis.

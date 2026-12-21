@@ -1,6 +1,6 @@
 # Deductive Contracts, Multi-Level Ghost Code, and SPARKlib Proofs
 
-This reference details the 5-tier **SPARK 2014** assurance model, **SPARK 25 / 26** (`GNAT FSF 16.1+` / `GNATprove 16.2+`) boundary and initialization contracts (`Potentially_Invalid`, `Relaxed_Initialization`), multi-level **Ghost** erasure (`pragma Assertion_Level`), termination and exit contracts, **SPARKlib** (`sparklib=16.1.0`), loop invariants, and the strict `pragma Annotate (GNATprove, ...)` taxonomy. See [SKILL.md](../SKILL.md) for top-level workflow routing and [standards-and-ada2022-subset.md](./standards-and-ada2022-subset.md) for Ada 2022 subset rules.
+This reference details the 5-tier **SPARK 2014** assurance model, **SPARK 25 / 26** (`GNAT FSF` `gnat-16.1.0-1+` on Linux/ELF, `gnat-16.2.0-pre0+` on macOS `27.0+`, and `GNATprove >= 16.2.0` / `gnatprove-16.2.0-1+`) boundary and initialization contracts (`Potentially_Invalid`, `Relaxed_Initialization`), multi-level **Ghost** erasure (`pragma Assertion_Level`), termination and exit contracts, **SPARKlib** (`sparklib=16.1.0`), loop invariants, and the strict `pragma Annotate (GNATprove, ...)` taxonomy. See [SKILL.md](../SKILL.md) for top-level workflow routing and [standards-and-ada2022-subset.md](./standards-and-ada2022-subset.md) for Ada 2022 subset rules.
 
 ## Five-Tier SPARK Assurance Roadmap
 

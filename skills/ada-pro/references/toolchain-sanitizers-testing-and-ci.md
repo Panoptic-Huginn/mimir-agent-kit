@@ -1,6 +1,6 @@
 # Alire 2.1.1 Toolchain, Sanitizers, AUnit, Profiling, CMake 4.5, and CI
 
-This reference specifies the **December 2026 Alire (`alr 2.1.1+`) and GNAT FSF `16.1+`** crate matrix (including **RISC-V RVA23**), the orthogonal **`Build_Profile` x `Sanitizer_Mode` `.gpr`** architecture, the bundled [audit_ada_quality.py](../scripts/audit_ada_quality.py) and [verify_ada_pro.sh](../scripts/verify_ada_pro.sh) verification CLIs, the empirically verified **Linux vs macOS Apple Silicon sanitizer matrix**, dedicated **coverage (`gnatcov`/`gcovr`) and parser fuzzing (`AFL++`/`libFuzzer`)** workflows, **dynamic profilers and `Ada.Real_Time` p99.9 microbenchmarks**, **CMake 4.5+** polyglot integration, and **GitHub Actions CI**. Return to [SKILL.md](../SKILL.md) for top-level decision trees and [alire.toml](../examples/alire.toml) / [halos_telemetry_hub.gpr](../examples/halos_telemetry_hub.gpr) for the runnable crate.
+This reference specifies the **December 2026 Alire (`alr 2.1.1+`) and GNAT FSF** (`alire-project/GNAT-FSF-builds`: **`gnat-16.1.0-1+`** on Linux; **`gnat-16.2.0-pre0+`** required on **macOS `27.0+`**) crate matrix (including **RISC-V RVA23**), the orthogonal **`Build_Profile` x `Sanitizer_Mode` `.gpr`** architecture, the bundled [audit_ada_quality.py](../scripts/audit_ada_quality.py) and [verify_ada_pro.sh](../scripts/verify_ada_pro.sh) verification CLIs, the empirically verified **Linux vs macOS Apple Silicon sanitizer matrix**, dedicated **coverage (`gnatcov`/`gcovr`) and parser fuzzing (`AFL++`/`libFuzzer`)** workflows, **dynamic profilers and `Ada.Real_Time` p99.9 microbenchmarks**, **CMake 4.5+** polyglot integration, and **GitHub Actions CI**. Return to [SKILL.md](../SKILL.md) for top-level decision trees and [alire.toml](../examples/alire.toml) / [halos_telemetry_hub.gpr](../examples/halos_telemetry_hub.gpr) for the runnable crate.
 
 ## Alire 2.1.1 Crate Matrix and Cross-Architecture Targets
 
@@ -9,7 +9,7 @@ Invoke `gprbuild`, `gnatformat`, and test runners through `alr` (`PATH="$HOME/.l
 | Role | Verified Alire Crate (`stable-1.4.0+`) | Platform & Dependency Topology Notes |
 | :--- | :--- | :--- |
 | **Package & Toolchain CLI** | `alr 2.1.1+` ([alire.ada.dev/docs](https://alire.ada.dev/docs/)) | Zero hardcoded compiler or SDK paths in `.gpr` or `CMakeLists.txt`. |
-| **Native Ada 2022 Compiler** | `gnat_native = "16.1.0"` (`gnat = ">=16.1"`) | GCC 16.1 FSF Ada 2022 compiler + runtime on Linux (`x86_64`, `aarch64`) & macOS (`aarch64`). |
+| **Native Ada 2022 Compiler** | `gnat = ">=16.1"` (`gnat_native >= 16.1.0` Linux; `gnat_native = "16.2.0-pre0"`+ macOS `27.0+`) | [alire-project/GNAT-FSF-builds](https://github.com/alire-project/GNAT-FSF-builds/releases): **Linux** (`x86_64`, `aarch64`) uses **`gnat-16.1.0-1+`**; **macOS `27.0+`** (e.g., macOS `27.3` Apple Silicon) **requires `gnat-16.2.0-pre0+`** to resolve macOS 27 SDK/build issues (macOS 15/26 used `gnat-16.1.0-1+`; select via `alr toolchain --select gnat_native=16.2.0-pre0`). |
 | **Multilanguage Builder** | `gprbuild = "26.0.1"` ([gprbuild_ug.html](https://docs.adacore.com/gprbuild-docs/html/gprbuild_ug.html)) | Orchestrates Ada 2022 + C23 compilation, binder flags, and Stand-Alone Library archives. |
 | **GNAT Formatter (Priority #1)** | `gnatformat_bin = "^26.0.0"` (`gnatformat = "^26.0.0"`) | Include `gnatformat_bin = "^26.0.0"` in `[[depends-on]]` so `alr exec -- gnatformat` resolves cleanly without compiling Libadalang from source or adding runtime `.gpr` deps. |
 | **Unit Testing Harness** | `aunit = "^26.0.0"` ([tests/alire.toml](../examples/tests/alire.toml)) | Pin inside an isolated **`tests/alire.toml`** sub-crate (`[[actions]] type = "test"` in root `alire.toml`) so library consumers stay stdlib-only! |
@@ -88,7 +88,7 @@ end Halos_Telemetry_Hub;
 
 ### FSF vs GNAT Pro Static-Analysis Parity & `audit_ada_quality.py` CLI
 
-Commercial AdaCore GNAT Pro ships proprietary **GNAT SAS / CodePeer** (`gnatsas`), which is **not** distributed in open-source Alire FSF toolchains. On FSF `16.1+`, combine `-gnatwa -gnatwe -gnatVa`, `-fstack-usage -Wstack-usage=16384`, `-gnatR2jms`, `libadalang_tools` (`gnatcheck`), `/ada-spark-pro` (`gnatprove` for safety cores), and the bundled Python 3.15 black-box CLI [audit_ada_quality.py](../scripts/audit_ada_quality.py):
+Commercial AdaCore GNAT Pro ships proprietary **GNAT SAS / CodePeer** (`gnatsas`), which is **not** distributed in open-source Alire FSF toolchains. On GNAT FSF 16 (`gnat-16.1.0-1+` on Linux, `gnat-16.2.0-pre0+` on macOS `27.0+`), combine `-gnatwa -gnatwe -gnatVa`, `-fstack-usage -Wstack-usage=16384`, `-gnatR2jms`, `libadalang_tools` (`gnatcheck`), `/ada-spark-pro` (`gnatprove >= 16.2.0` / `gnatprove-16.2.0-1+` for safety cores), and the bundled Python 3.15 black-box CLI [audit_ada_quality.py](../scripts/audit_ada_quality.py):
 
 - **Supported CLI Flags**: `--project-dir PATH` (default `.`), `--obj-dir PATH` (auto-discovers `<dir>/obj` and `<dir>/tests/obj`, skipping `alire/`), `--max-stack-bytes INT` (`16384` host default permitting bounded secondary-stack cold frames), `--hot-path` (`4096` B max stack **and** `static`-only `.su` frames, rejecting `dynamic` / `dynamic,bounded`), `--allow-gnat-extensions`, `--format {markdown,json}`, `--strict`, `--allow-missing-artifacts`.
 - **4 Automated Audits**: (1) `.gpr` / `.adc` hygiene (rejects `-gnatI`, `-gnatX*`, `Builder'Global_Configuration_Pragmas`, leaked home paths, missing `-gnat2022` / `pragma Ada_2022`); (2) `--  SAFETY:` escape-hatch justifications across all 9 unchecked constructs; (3) `.su` stack frame bounds; (4) `-gnatR2jms` JSON representation audit correlating `Convention => C` record declarations in `*.ads` with `Object_Size` / `Value_Size` / `record` field bit spans (`Position`, `First_Bit`, `Size`) to reject unintended padding holes and un-waived `Convention => CPP`.
@@ -97,13 +97,13 @@ Commercial AdaCore GNAT Pro ships proprietary **GNAT SAS / CodePeer** (`gnatsas`
 
 ## OS-Aware Sanitizers AUnit Coverage and Parser Fuzzing
 
-### Empirically Verified GNAT FSF 16.1 Linux vs macOS Sanitizer Matrix
+### Empirically Verified GNAT FSF 16 (`16.1.0-1+` Linux / `16.2.0-pre0+` macOS `27.0+`) Sanitizer Matrix
 
-| Sanitizer / Heap Gate | Linux (`x86_64`, `aarch64`) | macOS Apple Silicon (`aarch64-apple-darwin`) | Mandatory Cross-Platform Rule |
+| Sanitizer / Heap Gate | Linux (`x86_64`, `aarch64` - `gnat-16.1.0-1+`) | macOS Apple Silicon (`aarch64-apple-darwin` - `gnat-16.1` & `gnat-16.2.0-pre0+`) | Mandatory Cross-Platform Rule |
 | :--- | :--- | :--- | :--- |
-| **ASan + UBSan** (`-fsanitize=address,undefined`) | **Supported** (`ASAN_OPTIONS=detect_leaks=1:halt_on_error=1`) | **Supported ONLY with `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1`** | Darwin `detect_leaks=1` aborts/deadlocks on exit! `verify_ada_pro.sh` toggles `detect_leaks` automatically via `uname -s`. |
-| **Standalone LSan** (`-fsanitize=leak`) | Supported (`liblsan` shipped) | **Not shipped** (`liblsan` absent; silent no-op or link failure) | Never rely on `-fsanitize=leak` on macOS. |
-| **TSan** (`-fsanitize=thread`) | **Supported** (`-XSANITIZER_MODE=tsan`) | **Not shipped in `gnat_native 16.1`** (`ld: library 'tsan' not found`) | Enforce `GNAT.Debug_Pools` locally on macOS + mandatory Linux `tsan` job in GitHub Actions CI. |
+| **ASan + UBSan** (`-fsanitize=address,undefined`) | **Supported** (`ASAN_OPTIONS=detect_leaks=1:halt_on_error=1`) | **Supported ONLY with `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1`** | Darwin `detect_leaks=1` aborts/deadlocks on exit across `gnat_native 16.1` and `16.2.0-pre0+`! `verify_ada_pro.sh` toggles `detect_leaks` automatically via `uname -s`. |
+| **Standalone LSan** (`-fsanitize=leak`) | Supported (`liblsan` shipped) | **Not shipped in `gnat_native 16.1` or `16.2.0-pre0+`** (`liblsan` absent; link failure) | Never rely on `-fsanitize=leak` on macOS. |
+| **TSan** (`-fsanitize=thread`) | **Supported** (`-XSANITIZER_MODE=tsan`) | **Not shipped in `gnat_native 16.1` or `16.2.0-pre0+`** (`ld: library 'tsan' not found`) | Enforce `GNAT.Debug_Pools` locally on macOS + mandatory Linux `tsan` job in GitHub Actions CI. |
 | **`GNAT.Debug_Pools`** (AUnit heap pool) | **Supported** (deterministic UAF, double-free, byte-exact leak count) | **Supported** (primary deterministic Darwin leak/UAF detector!) | Always include a `GNAT.Debug_Pools` test case inside [telemetry_suite.adb](../examples/tests/src/telemetry_suite.adb). |
 
 ### Dedicated CI Structural Coverage (`gnatcov` & `gcovr`) and Parser Fuzzing

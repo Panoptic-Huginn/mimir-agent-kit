@@ -1,6 +1,6 @@
 # Ada 2022 Coding Style, ACAA Standards, and Modern Core Idioms
 
-This reference specifies the **4-tier coding style and normative specification hierarchy**, the port-80 **Ada Conformity Assessment Authority (ACAA)** specification and **2025 Amendment 1 (`AI22-*`)** directory, the **empirical GNAT FSF `16.1`/`16.2` Ada 2022 support matrix**, compilable **ISO Ada 2022** expression and literal patterns, and a systems-language engineering contrast. Return to [SKILL.md](../SKILL.md) for top-level decision trees and [telemetry_domain.ads](../examples/src/telemetry_domain.ads) for the runnable domain implementation.
+This reference specifies the **4-tier coding style and normative specification hierarchy**, the port-80 **Ada Conformity Assessment Authority (ACAA)** specification and **2025 Amendment 1 (`AI22-*`)** directory, the **empirical GNAT FSF 16 (`gnat-16.1.0-1+` Linux / `gnat-16.2.0-pre0+` macOS `27.0+`) Ada 2022 support matrix**, compilable **ISO Ada 2022** expression and literal patterns, and a systems-language engineering contrast. Return to [SKILL.md](../SKILL.md) for top-level decision trees and [telemetry_domain.ads](../examples/src/telemetry_domain.ads) for the runnable domain implementation.
 
 ## Four-Tier Coding Style and Standards Hierarchy
 
@@ -70,9 +70,9 @@ High-impact **2025 Amendment 1 (`AI22-*`)** corrigenda already active in consoli
 
 **Why `-gnatX` / `-gnatX0` (`pragma Extensions_Allowed`) Is Banned by Default**: Passing `-gnatX` or `-gnatX0` activates experimental, non-ISO GNAT extensions (deep delta aggregates, casing/pattern matching, implicit dereferences, `finally` blocks) whose syntax and semantics remain subject to breaking changes across GCC waves and lock crates out of portable ISO Ada 2022 toolchains. [audit_ada_quality.py](../scripts/audit_ada_quality.py) rejects `-gnatX*` and `Extensions_Allowed` under `--strict` unless `--allow-gnat-extensions` is explicitly opted into.
 
-While GNAT FSF `16.1` (`adacore/gcc-fsf-16`) implements the vast majority of ISO/IEC 8652:2023, four ISO clauses remain unimplemented or partial in FSF 16 and require portable `-gnat2022` idioms:
+While GNAT FSF 16 (`adacore/gcc-fsf-16`: `gnat-16.1.0-1+` on Linux, `gnat-16.2.0-pre0+` on macOS `27.0+`) implements the vast majority of ISO/IEC 8652:2023, four ISO clauses remain unimplemented or partial in FSF 16 and require portable `-gnat2022` idioms:
 
-| ISO Ada 2022 Clause | FSF 16.1 Status | Mandatory Portable `-gnat2022` Workaround |
+| ISO Ada 2022 Clause | FSF 16 (`16.1.0-1+` / `16.2.0-pre0+`) Status | Mandatory Portable `-gnat2022` Workaround |
 | :--- | :--- | :--- |
 | **`parallel` blocks & `parallel for` loops** (`LRM 5.5`, `5.6.1`, parallel `'Reduce`) | **Unimplemented** (sequential `'Reduce` works) | Use Alire crate `lwt = "^1.2.0"` (`LWT.Parallelism.Par_Range_Loop`) for work-stealing loops or `Ada.Containers.Bounded_Synchronized_Queues` (`A.18.29`) worker task pools. |
 | **`Stable` container subpackages** (`LRM A.18.2` `Stable.Vector`, `Stable.Map`) | **Omitted from `Ada.Containers`** | Bound `Reference` / `Constant_Reference` views inside short `declare` blocks; never insert/delete container elements while an element reference or cursor loop is active. |
@@ -168,7 +168,7 @@ end Sensor_Calibration;
 
 | Engineering Dimension | `/ada-pro` (ISO Ada 2022) | `/ada-spark-pro` (SPARK 2014) | `/c-pro` (ISO C23) | `/cpp-pro` (ISO C++23) | `/rust-pro` (Rust 1.99.1+) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Primary Assurance Mechanism** | Strong nominal types, `-gnata -gnato13` contracts, `-gnatVa`, `Debug_Pools`, ASan/UBSan | SMT deductive proof (`gnatprove` Silver AoRTE & Gold functional specs) | `-Wall -Werror`, CERT C / MISRA C, `static_assert`, sanitizers | Type system, RAII, `clang-tidy`, `ABSL_CHECK`, ASan/TSan/UBSan | Affine borrow checker, lifetimes, `// SAFETY:` contracts, Miri/Kani |
+| **Primary Assurance Mechanism** | Strong nominal types, `-gnata -gnato13` contracts, `-gnatVa`, `Debug_Pools`, ASan/UBSan | SMT deductive proof (`gnatprove >= 16.2.0` Silver AoRTE & Gold functional specs) | `-Wall -Werror`, CERT C / MISRA C, `static_assert`, sanitizers | Type system, RAII, `clang-tidy`, `ABSL_CHECK`, ASan/TSan/UBSan | Affine borrow checker, lifetimes, `// SAFETY:` contracts, Miri/Kani |
 | **Expected Hot-Path Errors** | Discriminated `Result` variant record (`case Status is`) | Explicit status enum + `Contract_Cases` | Status enum + `[[nodiscard]]` out-pointer | `std::expected<T, E>` (`-fno-exceptions`) | `Result<T, E>` / `Option<T>` |
 | **Deterministic Resource Cleanup** | `Ada.Finalization.Limited_Controlled` + `Subpools` (`13.11.4`) | Static lifetime (`No_Allocators`) or affine pool ownership (`3.10`) | `defer`-style goto cleanup / static arenas | Destructor RAII (`unique_ptr`, Rule of Zero) | `Drop` trait + scoped arenas |
 | **Concurrency & Shared State** | `protected` ceiling-locked objects, `Bounded_Synchronized_Queues`, `Atomic_Operations`, `lwt` | `Ravenscar` / `Jorvik` `protected` objects proved race- and deadlock-free | Lock-free C11/C23 `<stdatomic.h>` rings, POSIX RT threads | `absl::Mutex` (`ABSL_GUARDED_BY`), `std::atomic`, SPSC rings | `Send`/`Sync` bounds, atomics, RTIC / Embassy / Tokio |

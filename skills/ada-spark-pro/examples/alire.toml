@@ -20,7 +20,8 @@ SPARKLIB_MODE = "light"
 SPARKLIB_BUILD = "Production"
 
 [[depends-on]]
+# Resolves gnat-16.1.0-1+ on Linux and gnat-16.2.0-pre0+ on macOS 27.0+ (select via `alr toolchain --select gnat_native=16.2.0-pre0`).
 gnat = ">=16.1"
-# Note: Use "^16.1.0" on external legacy Linux hosts with glibc < 2.38.
-gnatprove = "^16.2.0"
+# Requires gnatprove >= 16.2.0 (alire-project/GNAT-FSF-builds gnatprove-16.2.0-1+; 16.1.0 is a legacy-host fallback only on Linux glibc < 2.38).
+gnatprove = ">=16.2.0"
 sparklib = "^16.1.0"

@@ -13,7 +13,7 @@ You are an expert in modern reactive Python computational notebooks using **Mari
 - **`/marimo-pair`**: Interactive live pair programming with running marimo notebook kernels, ephemeral scratchpad execution, transactional `marimo._code_mode` cell mutations, and Streamable HTTP MCP orchestration.
 - **`/python-pro`**: Python 3.15 (3.14 floor) engineering standards, `uv`/`pixi` workflows, Google style overrides + `ruff`, `basedpyright`/`ty` static typing, `prek`, and `pytest` 9+.
 - **`/jupyter-pro`**: Legacy linear Jupyter notebooks (`*.ipynb`), Google Colab environments, and converting `.ipynb` files into reactive Marimo `.py` notebooks (`marimo convert`).
-- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`) systems and robotics telemetry producers analyzed in reactive Marimo notebooks.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`) systems and robotics telemetry producers analyzed in reactive Marimo notebooks.
 - **`/github-flow-lifecycle`**: End-to-end Git and GitHub Flow lifecycle protocol (`github-mcp-server` issue/PR management, branch isolation, pre-commit local CI gates, and remote CI self-healing).
 
 ## Runtime Source of Truth Guardrail (Live Kernel vs. Disk Authoring)

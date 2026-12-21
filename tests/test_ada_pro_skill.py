@@ -945,9 +945,8 @@ def test_ada_pro_examples_crate_and_tests_subcrate_layout() -> None:
         )
         assert expected_file.stat().st_size > 0
 
-    root_alire = tomllib.loads(
-        (EXAMPLES_DIR / "alire.toml").read_text(encoding="utf-8")
-    )
+    raw_root_alire = (EXAMPLES_DIR / "alire.toml").read_text(encoding="utf-8")
+    root_alire = tomllib.loads(raw_root_alire)
     assert root_alire.get("name") == "halos_telemetry_hub"
     depends_on = root_alire.get("depends-on")
     assert isinstance(depends_on, list)
@@ -955,7 +954,9 @@ def test_ada_pro_examples_crate_and_tests_subcrate_layout() -> None:
     for entry in depends_on:
         if isinstance(entry, dict):
             merged_root_deps.update(entry)
-    assert "gnat" in merged_root_deps
+    assert merged_root_deps.get("gnat") == ">=16.1"
+    assert "gnat-16.1.0-1+" in raw_root_alire
+    assert "gnat-16.2.0-pre0+" in raw_root_alire
     assert set(merged_root_deps) <= {"gnat", "gnatformat_bin"}
 
     actions = root_alire.get("actions")
@@ -972,6 +973,70 @@ def test_ada_pro_examples_crate_and_tests_subcrate_layout() -> None:
         if isinstance(entry, dict):
             merged_test_deps.update(entry)
     assert "aunit" in merged_test_deps
+
+
+@pytest.mark.regression
+def test_ada_pro_os_split_gnat_fsf_and_repo_wide_gnatprove_162_bounds() -> None:
+    """Verify macOS ``27.0+`` ``gnat-16.2.0-pre0+``, Linux ``gnat-16.1.0-1+``, and ``gnatprove >= 16.2.0`` repo-wide."""
+    skill_md = SKILL_MD_PATH.read_text(encoding="utf-8")
+    toolchain_md = (
+        REFERENCES_DIR / "toolchain-sanitizers-testing-and-ci.md"
+    ).read_text(encoding="utf-8")
+    standards_md = (REFERENCES_DIR / "standards-and-modern-ada2022.md").read_text(
+        encoding="utf-8"
+    )
+    verifier_md = ADA_IDIOM_VERIFIER_PATH.read_text(encoding="utf-8")
+    combined_ada_pro = "\n".join((skill_md, toolchain_md, standards_md, verifier_md))
+
+    for required_token in (
+        "gnat-16.2.0-pre0+",
+        "gnat-16.1.0-1+",
+        "macOS `27.0+`",
+        "alr toolchain --select gnat_native=16.2.0-pre0",
+        "Not shipped in `gnat_native 16.1` or `16.2.0-pre0+`",
+        "gnatprove >= 16.2.0",
+        "gnatprove-16.2.0-1+",
+    ):
+        assert required_token in combined_ada_pro, (
+            f"Missing required OS-split GNAT FSF / GNATprove token '{required_token}' in ada-pro"
+        )
+
+    toolchain_urls = _extract_parsed_urls(toolchain_md)
+    assert any(
+        parsed.scheme == "https"
+        and parsed.hostname == "github.com"
+        and parsed.path == "/alire-project/GNAT-FSF-builds/releases"
+        for parsed in toolchain_urls
+    ), (
+        "toolchain-sanitizers-testing-and-ci.md must link alire-project/GNAT-FSF-builds releases"
+    )
+
+    repo_check_targets = [
+        REPO_ROOT / "README.md",
+        *sorted((REPO_ROOT / "agents").glob("*.md")),
+        *sorted((REPO_ROOT / "skills").glob("*/SKILL.md")),
+        REPO_ROOT
+        / "skills"
+        / "cmake-pro"
+        / "references"
+        / "packaging_cps_sbom_and_interop.md",
+    ]
+    stale_gnatprove_tokens = (
+        "gnatprove 16.1+",
+        "GNATprove 16.1+",
+        "gnatprove=16.1.0",
+        'gnatprove = "^16.2.0"',
+        'gnatprove = "^16.1.0"',
+        "gnatprove 16.2+",
+        "GNATprove 16.2+",
+    )
+    for target in repo_check_targets:
+        text = target.read_text(encoding="utf-8")
+        rel_target = target.relative_to(REPO_ROOT)
+        for stale_token in stale_gnatprove_tokens:
+            assert stale_token not in text, (
+                f"Stale GNATprove bound '{stale_token}' remained in {rel_target}"
+            )
 
 
 @pytest.mark.e2e

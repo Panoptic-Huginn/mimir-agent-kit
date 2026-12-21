@@ -34,9 +34,9 @@ For lower token consumption when inspecting AdaCore Sphinx manuals, replace `<pa
 
 ## FSF 16 SPARK 25 and 26 Language Boundary
 
-Live `docs.adacore.com` URLs serve AdaCore's continuous `28.0w` wave build. Alire's FSF toolchain (`gnat_native=16.1.0`, `gnat_*_elf=16.1.0`, `gnatprove=16.2.0` / `16.1.0`, built from `adacore/gcc-fsf-16`) supports **SPARK 25 + SPARK 26** and rejects post-FSF-16 **SPARK 27 / 28.0w** syntax:
+Live `docs.adacore.com` URLs serve AdaCore's continuous `28.0w` wave build. Alire's FSF toolchain (`alire-project/GNAT-FSF-builds`: `gnat-16.1.0-1+` / `gnat_native >= 16.1.0` on Linux and `gnat_*_elf >= 16.1.0` on bare-metal, `gnat-16.2.0-pre0+` / `gnat_native = "16.2.0-pre0"`+ required on macOS `27.0+`, and `gnatprove >= 16.2.0` / `gnatprove-16.2.0-1+`, built from `adacore/gcc-fsf-16`; `16.1.0` legacy-host fallback only on Linux `glibc < 2.38`) supports **SPARK 25 + SPARK 26** and rejects post-FSF-16 **SPARK 27 / 28.0w** syntax:
 
-| Capability | FSF 16 (`gnat 16.1` + `gnatprove 16.2`) | Specification / Release Note Anchor |
+| Capability | FSF 16 (`gnat 16.1+` / macOS 27+ `16.2.0-pre0+` & `gnatprove >= 16.2.0`) | Specification / Release Note Anchor |
 | :--- | :--- | :--- |
 | **`Potentially_Invalid` aspect** (`'Valid` / `'Valid_Scalars` proof) | **Supported** (`SPARK 26`) | `SPARK RM 13.9.1`, `release_notes_26.html#support-for-invalid-values` |
 | **Multi-level Ghost code** (`pragma Assertion_Level`, `Ghost => L`) | **Supported** (`SPARK 26`) | `SPARK RM 6.9` / `11.4.2`, `release_notes_26.html#multiple-levels-of-ghost-code` |

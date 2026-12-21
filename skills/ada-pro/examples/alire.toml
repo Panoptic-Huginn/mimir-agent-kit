@@ -13,6 +13,7 @@ project-files = ["halos_telemetry_hub.gpr"]
 "*" = "validation"
 
 [[depends-on]]
+# Resolves gnat-16.1.0-1+ on Linux and gnat-16.2.0-pre0+ on macOS 27.0+ (select via `alr toolchain --select gnat_native=16.2.0-pre0`).
 gnat = ">=16.1"
 gnatformat_bin = "^26.0.0"
 

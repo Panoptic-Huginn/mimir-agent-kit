@@ -108,7 +108,7 @@ Never import non-portable GCC `__sync_*` / `__atomic_*` intrinsics in Ada 2022. 
 
 ### Multicore Data Parallelism via Alire `lwt = "^1.2.0"`
 
-Because GNAT FSF `16.1` does not yet lower ISO `parallel for` (`LRM 5.5`), use AdaCore's open-source **Light-Weight Threading (`lwt = "^1.2.0"`)** Alire crate (`LWT.Work_Stealing` scheduler + `LWT.Parallelism.Par_Range_Loop`) for work-stealing data-parallel loops across disjoint array slices:
+Because GNAT FSF 16 (`16.1.0-1+` / `16.2.0-pre0+`) does not yet lower ISO `parallel for` (`LRM 5.5`), use AdaCore's open-source **Light-Weight Threading (`lwt = "^1.2.0"`)** Alire crate (`LWT.Work_Stealing` scheduler + `LWT.Parallelism.Par_Range_Loop`) for work-stealing data-parallel loops across disjoint array slices:
 
 ```ada
 pragma Ada_2022;

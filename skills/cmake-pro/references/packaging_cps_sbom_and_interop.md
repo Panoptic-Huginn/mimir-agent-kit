@@ -203,7 +203,7 @@ target_link_libraries(halos_core PRIVATE halos_kinematics)
 
 ### 4.3 SPARK Ada 2022 (`cmake/SparkTargets.cmake`) (`/ada-spark-pro`)
 
-Package formally verified SPARK Ada 2022 safety kernels (`alr 2.1.1+`, `gnat_native=16.1.0`, `gnatprove=16.1.0`) as an encapsulated Stand-Alone static library (`Library_Auto_Init "True"`, `Library_Standalone "encapsulated"` in `.gpr`), then wrap `gnatprove` + `alr build` and use CMake 4.5 `install(... BUILD_DEPENDS ...)` to guarantee install-time verification:
+Package formally verified SPARK Ada 2022 safety kernels (`alr 2.1.1+`, `gnat >= 16.1` [`gnat-16.1.0-1+` Linux / `gnat-16.2.0-pre0+` macOS `27.0+`], `gnatprove >= 16.2.0`) as an encapsulated Stand-Alone static library (`Library_Auto_Init "True"`, `Library_Standalone "encapsulated"` in `.gpr`), then wrap `gnatprove` + `alr build` and use CMake 4.5 `install(... BUILD_DEPENDS ...)` to guarantee install-time verification:
 
 ```cmake
 # cmake/SparkTargets.cmake

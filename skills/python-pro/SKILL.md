@@ -18,8 +18,8 @@ You are a modern Python engineering expert targeting **Python 3.15** by default 
 - **`/cpp-pro`**: Modern ISO C++23 compute kernels exported via `nanobind` zero-copy `nb::ndarray` buffers under `pixi`.
 - **`/rust-pro`**: Deterministic Rust 1.99.1+ extensions exported via `maturin` + `PyO3` (`#[pyclass]`/`numpy`).
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`) safety kernels and `ctypes`/`cffi` hardware-in-the-loop (HIL) bindings.
-- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT 16.1+`, `Alire 2.1.1+`, `Convention => C`) systems crates, `ctypes`/`cffi` bindings, and Pixi quality-audit scripts.
-- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`gnatprove`, `alr 2.1+`) kernels driven by Python HIL/telemetry harnesses.
+- **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `Convention => C`) systems crates, `ctypes`/`cffi` bindings, and Pixi quality-audit scripts.
+- **`/ada-spark-pro`**: Formally verified SPARK Ada 2022 (`gnatprove >= 16.2.0`, `alr 2.1.1+`) kernels driven by Python HIL/telemetry harnesses.
 - **`/cmake-pro`**: Modern CMake 4.5+ `nanobind_add_module` targets and shared `pixi` workspaces.
 - **`/github-flow-lifecycle`**: 6-stage Git/GitHub Flow workflow (issue tracking, branch isolation, mandatory local CI gate, remote CI self-healing).
 - **`/github-ops`**: Non-code GitHub repository governance, rulesets, releases, and security triage.

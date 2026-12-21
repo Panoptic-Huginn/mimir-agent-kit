@@ -9,6 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import ParseResult, urlparse
 
 import pytest
 import yaml
@@ -58,18 +59,18 @@ EXPECTED_EXAMPLE_FILES = (
     EXAMPLES_DIR / "src" / "fsi_watchdog_mmio.adb",
 )
 
-REQUIRED_NORMATIVE_URL_SUBSTRINGS = (
-    "http://www.ada-auth.org/standards/ada22.html",
-    "22rm_w_amd1",
-    "22aarm_w_amd1",
-    "http://www.ada-auth.org/standards/overview22.html",
-    "https://docs.adacore.com/spark2014-docs/html/lrm/",
-    "https://docs.adacore.com/spark2014-docs/html/ug/",
+ACAA_HOSTNAMES = frozenset({"www.ada-auth.org", "ada-auth.org"})
+
+REQUIRED_ACAA_HTTP_PATHS = (
+    "/standards/ada22.html",
+    "/standards/22rm_w_amd1/html/RM-TOC.html",
+    "/standards/22aarm_w_amd1/html/AA-TOC.html",
+    "/standards/overview22.html",
 )
 
-FORBIDDEN_HTTPS_ACAA_PREFIXES = (
-    "https://" + "www.ada-auth.org",
-    "https://" + "ada-auth.org",
+REQUIRED_ADACORE_HTTPS_PATH_PREFIXES = (
+    "/spark2014-docs/html/lrm/",
+    "/spark2014-docs/html/ug/",
 )
 
 REQUIRED_AUDIT_JSON_KEYS = {
@@ -93,6 +94,21 @@ ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$")
 INLINE_LINK_LABEL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 INLINE_CODE_SPAN_RE = re.compile(r"`[^`]*`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+HTTP_URL_RE = re.compile(r"https?://[^\s()<>[\]\"'`]+")
+
+
+def _extract_parsed_urls(text: str) -> list[ParseResult]:
+    """Extract and parse ``http://`` / ``https://`` URLs from Markdown or source text.
+
+    Args:
+        text: Raw UTF-8 document content.
+
+    Returns:
+        Parsed ``urllib.parse.ParseResult`` entries with trailing punctuation trimmed.
+    """
+    return [
+        urlparse(match.group(0).rstrip(".,;:")) for match in HTTP_URL_RE.finditer(text)
+    ]
 
 
 def _split_frontmatter(markdown_text: str) -> tuple[dict[str, Any], str]:
@@ -399,13 +415,29 @@ def test_ada_spark_pro_markdown_links_and_heading_anchors_resolve() -> None:
 
 @pytest.mark.integration
 def test_ada_spark_pro_normative_citations_and_http_acaa_guard() -> None:
-    """Assert authoritative ACAA/AdaCore standards URLs and zero broken `https://...ada-auth.org` links."""
+    """Assert authoritative ACAA/AdaCore standards URLs and zero port-443 HTTPS ACAA links."""
     skill_docs = [SKILL_MD_PATH, *sorted(REFERENCES_DIR.glob("*.md"))]
     combined_corpus = "\n".join(p.read_text(encoding="utf-8") for p in skill_docs)
+    parsed_urls = _extract_parsed_urls(combined_corpus)
 
-    for expected_url in REQUIRED_NORMATIVE_URL_SUBSTRINGS:
-        assert expected_url in combined_corpus, (
-            f"Missing required normative standards citation substring: {expected_url}"
+    acaa_http_paths = {
+        parsed.path
+        for parsed in parsed_urls
+        if parsed.scheme == "http" and parsed.hostname == "www.ada-auth.org"
+    }
+    for expected_path in REQUIRED_ACAA_HTTP_PATHS:
+        assert expected_path in acaa_http_paths, (
+            f"Missing required port-80 ACAA standards URL path: {expected_path}"
+        )
+
+    adacore_https_paths = [
+        parsed.path
+        for parsed in parsed_urls
+        if parsed.scheme == "https" and parsed.hostname == "docs.adacore.com"
+    ]
+    for expected_prefix in REQUIRED_ADACORE_HTTPS_PATH_PREFIXES:
+        assert any(path.startswith(expected_prefix) for path in adacore_https_paths), (
+            f"Missing required AdaCore SPARK docs URL prefix: {expected_prefix}"
         )
 
     audited_files = [
@@ -414,11 +446,13 @@ def test_ada_spark_pro_normative_citations_and_http_acaa_guard() -> None:
         SPARK_VERIFIER_AGENT_PATH,
     ]
     for path in audited_files:
-        lowered = path.read_text(encoding="utf-8").lower()
         rel_path = path.relative_to(REPO_ROOT)
-        for forbidden_prefix in FORBIDDEN_HTTPS_ACAA_PREFIXES:
-            assert forbidden_prefix not in lowered, (
-                f"Port-443 {forbidden_prefix} timeout URL found in {rel_path}; use http://www.ada-auth.org"
+        for parsed_url in _extract_parsed_urls(path.read_text(encoding="utf-8")):
+            assert not (
+                parsed_url.scheme == "https" and parsed_url.hostname in ACAA_HOSTNAMES
+            ), (
+                f"Port-443 HTTPS ACAA timeout URL '{parsed_url.geturl()}' found in "
+                f"{rel_path}; use port-80 http://"
             )
 
 
@@ -431,9 +465,8 @@ def test_ada_spark_pro_examples_crate_and_scripts_layout() -> None:
         )
         assert expected_file.stat().st_size > 0
 
-    parsed_alire = tomllib.loads(
-        (EXAMPLES_DIR / "alire.toml").read_text(encoding="utf-8")
-    )
+    raw_alire_toml = (EXAMPLES_DIR / "alire.toml").read_text(encoding="utf-8")
+    parsed_alire = tomllib.loads(raw_alire_toml)
     assert parsed_alire.get("name") == "halos_spark_safety"
     assert parsed_alire.get("project-files") == ["halos_spark_safety.gpr"]
 
@@ -447,7 +480,12 @@ def test_ada_spark_pro_examples_crate_and_scripts_layout() -> None:
     for entry in depends_on:
         if isinstance(entry, dict):
             merged_deps.update(entry)
-    assert merged_deps.get("gnatprove") == "^16.2.0"
+    assert merged_deps.get("gnat") == ">=16.1"
+    assert merged_deps.get("gnatprove") == ">=16.2.0"
+    assert "gnat-16.1.0-1+" in raw_alire_toml
+    assert "gnat-16.2.0-pre0+" in raw_alire_toml
+    assert "gnatprove-16.2.0-1+" in raw_alire_toml
+    assert "glibc < 2.38" in raw_alire_toml
 
     assert AUDIT_SCRIPT_PATH.is_file()
     assert os.access(AUDIT_SCRIPT_PATH, os.X_OK), (
@@ -706,6 +744,60 @@ def test_audit_spark_proofs_undocumented_waivers_fail_strict(tmp_path: Path) -> 
         item["kind"] for item in payload["waivers"] if not item.get("justified")
     }
     assert undocumented_kinds >= {"Pragma_Assume", "SPARK_Mode_Off"}
+
+
+@pytest.mark.regression
+def test_ada_spark_pro_gnatprove_162_and_os_split_gnat_toolchain_alignment() -> None:
+    """Verify ``gnatprove >= 16.2.0`` (``gnatprove-16.2.0-1+``) and OS-split GNAT FSF bounds."""
+    skill_md = SKILL_MD_PATH.read_text(encoding="utf-8")
+    toolchain_md = (REFERENCES_DIR / "toolchain-alire-and-ci.md").read_text(
+        encoding="utf-8"
+    )
+    verifier_md = SPARK_VERIFIER_AGENT_PATH.read_text(encoding="utf-8")
+    combined_docs = "\n".join((
+        skill_md,
+        toolchain_md,
+        (REFERENCES_DIR / "standards-and-ada2022-subset.md").read_text(
+            encoding="utf-8"
+        ),
+        (REFERENCES_DIR / "contracts-ghost-and-proofs.md").read_text(encoding="utf-8"),
+        verifier_md,
+    ))
+
+    for required_token in (
+        "GNATprove >= 16.2.0",
+        'gnatprove = ">=16.2.0"',
+        "gnatprove-16.2.0-1",
+        "gnat-16.2.0-pre0+",
+        "gnat-16.1.0-1+",
+        "macOS `27.0+`",
+        "alr toolchain --select gnat_native=16.2.0-pre0",
+    ):
+        assert required_token in combined_docs, (
+            f"Missing required GNAT FSF / GNATprove version token '{required_token}'"
+        )
+
+    toolchain_urls = _extract_parsed_urls(toolchain_md)
+    assert any(
+        parsed.scheme == "https"
+        and parsed.hostname == "github.com"
+        and parsed.path == "/alire-project/GNAT-FSF-builds/releases"
+        for parsed in toolchain_urls
+    ), "toolchain-alire-and-ci.md must link alire-project/GNAT-FSF-builds releases"
+
+    stale_gnatprove_tokens = (
+        "gnatprove 16.1+",
+        "GNATprove 16.1+",
+        "gnatprove=16.1.0",
+        'gnatprove = "^16.2.0"',
+        'gnatprove = "^16.1.0"',
+        "gnatprove 16.2+",
+        "GNATprove 16.2+",
+    )
+    for stale_token in stale_gnatprove_tokens:
+        assert stale_token not in combined_docs, (
+            f"Stale GNATprove version bound '{stale_token}' found in ada-spark-pro suite"
+        )
 
 
 @pytest.mark.e2e

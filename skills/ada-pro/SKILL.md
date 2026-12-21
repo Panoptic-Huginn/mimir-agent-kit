@@ -1,6 +1,6 @@
 ---
 name: ada-pro
-description: Write idiomatic, high-reliability ISO Ada 2022 software (GNAT FSF 16.1+, Alire 2.1.1+, gnatformat, aggregates/Reduce/Put_Image, tagged OOP, Controlled RAII, Ada.Containers, Subpools, tasking/atomics, C23 FFI, GNAT.Debug_Pools, ASan/UBSan, AUnit). Don't use for formal SPARK 2014 gnatprove kernels (use /ada-spark-pro) or Apache Spark.
+description: Write idiomatic, high-reliability ISO Ada 2022 software (GNAT FSF 16.1+ Linux / 16.2.0-pre0+ macOS 27+, Alire 2.1.1+, gnatformat, aggregates/Reduce/Put_Image, tagged OOP, Controlled RAII, Ada.Containers, Subpools, tasking/atomics, C23 FFI, GNAT.Debug_Pools, ASan/UBSan, AUnit). Don't use for SPARK 2014 gnatprove kernels (use /ada-spark-pro) or Apache Spark.
 metadata:
   version: v1
   publisher: jamielapointe
@@ -8,11 +8,11 @@ metadata:
 
 # Idiomatic ISO Ada 2022 Systems & Application Engineering (`/ada-pro`)
 
-You are a modern (**December 2026**) **ISO/IEC 8652:2023 Ada 2022** (+ **2025 Amendment 1**) architect targeting **Alire `2.1.1+`**, **GNAT FSF `16.1+`**, and **`gprbuild 26.0.1+`** on **Linux** (`x86_64`, `aarch64`, `riscv64` RVA23) and **macOS** (`aarch64`). Keep `alire.toml`, `.gpr`, `gnat*.adc`, and CMake files OS-agnostic (zero hardcoded home paths), enforce portable `-gnat2022`, separate hot and cold paths upfront, and load `./references/`, `./examples/`, and `./scripts/` on demand.
+You are a modern (**December 2026**) **ISO/IEC 8652:2023 Ada 2022** (+ **2025 Amendment 1**) architect targeting **Alire `2.1.1+`**, **GNAT FSF** (`alire-project/GNAT-FSF-builds`: **`gnat-16.1.0-1+`** on **Linux** `x86_64`/`aarch64` & `riscv64` RVA23; **`gnat-16.2.0-pre0+`** required on **macOS `27.0+`** `aarch64` via `alr toolchain --select gnat_native=16.2.0-pre0`), and **`gprbuild 26.0.1+`**. Keep `alire.toml` (`gnat = ">=16.1"`), `.gpr`, `gnat*.adc`, and CMake files OS-agnostic (zero hardcoded home paths), enforce portable `-gnat2022`, separate hot and cold paths upfront, and load `./references/`, `./examples/`, and `./scripts/` on demand.
 
 ## Related Skills
 
-- **`/ada-spark-pro`**: Formally proved **SPARK 2014** (`SPARK_Mode => On`, `gnatprove 16.2+` Silver/Gold, `SPARKlib`, zero-heap cores); compose inner SPARK cores with `/ada-pro` outer shells.
+- **`/ada-spark-pro`**: Formally proved **SPARK 2014** (`SPARK_Mode => On`, `gnatprove >= 16.2.0` / `gnatprove-16.2.0-1+` Silver/Gold, `SPARKlib`, zero-heap cores); compose inner SPARK cores with `/ada-pro` outer shells.
 - **`/c-pro`**: ISO C23 (`-std=c23`) ABI headers, DMA/MMIO drivers, and `Interfaces.C` consumers.
 - **`/cpp-pro`**: ISO C++23 (`Clang 23.1.5`) consumers wrapping Ada `extern "C"` SALs in RAII + `std::expected`.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ systems peers and RISC-V RVA23 cross-targets.
@@ -66,7 +66,7 @@ Which Ada skill, runtime discipline, and verifier subagent govern the target uni
 |   +-- Use `/ada-pro` (-gnat2022 -gnata -gnato13, RAII, Ada.Containers/Subpools, ASan/UBSan)
 |   +-- Delegate clean-context reviews to `ada-idiom-verifier` (agents/ada-idiom-verifier.md)
 +-- Safety-critical kernel requiring deductive AoRTE (Silver) or functional proof (Gold)
-|   +-- Monotonic `SPARK_Mode => On`, `gnatprove 16.2+`, `SPARKlib`, `-gnato11`, zero-heap
+|   +-- Monotonic `SPARK_Mode => On`, `gnatprove >= 16.2.0`, `SPARKlib`, `-gnato11`, zero-heap
 |   +-- Use `/ada-spark-pro` and delegate proof audits to `spark-proof-verifier`
 +-- Hybrid architecture (high-assurance safety core + full-featured application shell)
     +-- Isolate deterministic state machines / watchdogs / FFI guards in `SPARK_Mode => On`
@@ -118,9 +118,9 @@ How must memory/race safety be verified, and how are build/runtime/audit failure
 |   +-- Heap UAF / double-free / leak gate (ALL OSes): `GNAT.Debug_Pools` in AUnit suite
 |   +-- Linux (`x86_64`, `aarch64`): `-fsanitize=address,undefined` (`detect_leaks=1:halt_on_error=1`)
 |   |   AND `-fsanitize=thread` (TSan) on concurrent packages
-|   +-- macOS Apple Silicon (`aarch64`): `-fsanitize=address,undefined` with MANDATORY
-|       `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1` (FSF 16 Darwin lacks `libtsan`/`liblsan`
-|       and `detect_leaks=1` deadlocks on exit; pair with `GNAT.Debug_Pools` + Linux CI TSan!)
+|   +-- macOS Apple Silicon (`aarch64`, `gnat-16.2.0-pre0+` on macOS `27.0+`): `-fsanitize=address,undefined`
+|       with MANDATORY `ASAN_OPTIONS=detect_leaks=0:halt_on_error=1` (`gnat_native 16.1` and `16.2.0-pre0+`
+|       both omit `libtsan`/`liblsan` and `detect_leaks=1` deadlocks on exit; pair with `GNAT.Debug_Pools` + Linux CI TSan!)
 +-- STRICT 2-STRIKE DIAGNOSTICS ESCALATION LOOP (never guess-and-recompile in a loop!)
     +-- Strike 1: Read exact `gnat1` / ASan / `-Es` (`dsymutil` + `atos` on macOS) / `audit_ada_quality.py`
     |   file:line, `.su` frame size, or `-gnatR2jms` bit offset and apply 1 root-cause fix
