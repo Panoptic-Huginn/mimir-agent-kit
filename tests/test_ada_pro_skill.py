@@ -9,6 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Any
+from urllib.parse import ParseResult, urlparse
 
 import pytest
 import yaml
@@ -57,19 +58,16 @@ EXPECTED_EXAMPLE_FILES = (
     EXAMPLES_DIR / "tests" / "src" / "telemetry_suite.adb",
 )
 
-REQUIRED_ACAA_URL_SUBSTRINGS = (
-    "http://www.ada-auth.org/standards/ada22.html",
-    "http://www.ada-auth.org/standards/ada22_w_amd1.html",
-    "22rm_w_amd1",
-    "22aarm_w_amd1",
-    "http://www.ada-auth.org/standards/overview22.html",
-    "AI22-SUMMARY.HTML",
+REQUIRED_ACAA_URL_PATHS = (
+    "/standards/ada22.html",
+    "/standards/ada22_w_amd1.html",
+    "/standards/22rm_w_amd1/html/RM-TOC.html",
+    "/standards/22aarm_w_amd1/html/AA-TOC.html",
+    "/standards/overview22.html",
+    "/AI22-SUMMARY.HTML",
 )
 
-FORBIDDEN_HTTPS_ACAA_PREFIXES = (
-    "https://" + "www.ada-auth.org",
-    "https://" + "ada-auth.org",
-)
+ACAA_HOSTNAMES = frozenset({"www.ada-auth.org", "ada-auth.org"})
 
 REQUIRED_AUDIT_JSON_KEYS = {
     "project_dir",
@@ -91,6 +89,21 @@ ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$")
 INLINE_LINK_LABEL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 INLINE_CODE_SPAN_RE = re.compile(r"`[^`]*`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+HTTP_URL_RE = re.compile(r"https?://[^\s()<>[\]\"'`]+")
+
+
+def _extract_parsed_urls(text: str) -> list[ParseResult]:
+    """Extract and parse ``http://`` / ``https://`` URLs from Markdown or source text.
+
+    Args:
+        text: Raw UTF-8 document content.
+
+    Returns:
+        Parsed ``urllib.parse.ParseResult`` entries with trailing punctuation trimmed.
+    """
+    return [
+        urlparse(match.group(0).rstrip(".,;:")) for match in HTTP_URL_RE.finditer(text)
+    ]
 
 
 def _split_frontmatter(markdown_text: str) -> tuple[dict[str, Any], str]:
@@ -837,10 +850,16 @@ def test_ada_pro_acaa_port80_urls_style_hierarchy_and_gnat16_guardrails() -> Non
     """Verify port-80 ACAA citations, zero ``https://`` ACAA links, 4-tier style hierarchy, and GNAT 16 guardrails."""
     skill_docs = [SKILL_MD_PATH, *sorted(REFERENCES_DIR.glob("*.md"))]
     combined_corpus = "\n".join(p.read_text(encoding="utf-8") for p in skill_docs)
+    corpus_urls = _extract_parsed_urls(combined_corpus)
+    acaa_http_paths = {
+        parsed.path
+        for parsed in corpus_urls
+        if parsed.scheme == "http" and parsed.hostname == "www.ada-auth.org"
+    }
 
-    for expected_url in REQUIRED_ACAA_URL_SUBSTRINGS:
-        assert expected_url in combined_corpus, (
-            f"Missing required ACAA standards citation substring: {expected_url}"
+    for expected_path in REQUIRED_ACAA_URL_PATHS:
+        assert expected_path in acaa_http_paths, (
+            f"Missing required port-80 ACAA standards URL path: {expected_path}"
         )
 
     for required_token in (
@@ -865,11 +884,13 @@ def test_ada_pro_acaa_port80_urls_style_hierarchy_and_gnat16_guardrails() -> Non
         ADA_IDIOM_VERIFIER_PATH,
     ]
     for path in audited_files:
-        lowered = path.read_text(encoding="utf-8").lower()
         rel_path = path.relative_to(REPO_ROOT)
-        for forbidden_prefix in FORBIDDEN_HTTPS_ACAA_PREFIXES:
-            assert forbidden_prefix not in lowered, (
-                f"Port-443 {forbidden_prefix} timeout URL found in {rel_path}; use http://www.ada-auth.org"
+        for parsed_url in _extract_parsed_urls(path.read_text(encoding="utf-8")):
+            assert not (
+                parsed_url.scheme == "https" and parsed_url.hostname in ACAA_HOSTNAMES
+            ), (
+                f"Port-443 HTTPS ACAA timeout URL '{parsed_url.geturl()}' found in "
+                f"{rel_path}; use port-80 http://"
             )
 
 
@@ -908,7 +929,11 @@ def test_mode_gated_spark_safety_rule_and_ada_idiom_verifier_schema() -> None:
     assert agent_body.startswith("# ")
     assert len(agent_body.encode("utf-8")) < MAX_PLUGIN_SKILL_BODY_BYTES
     assert "audit_ada_quality.py" in agent_body
-    assert "http://www.ada-auth.org" in agent_body
+    agent_urls = _extract_parsed_urls(agent_body)
+    assert any(
+        parsed.scheme == "http" and parsed.hostname == "www.ada-auth.org"
+        for parsed in agent_urls
+    )
 
 
 @pytest.mark.integration
