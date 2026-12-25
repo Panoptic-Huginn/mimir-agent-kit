@@ -55,6 +55,7 @@ flowchart TD
 | `jupyter-pro` | Legacy Jupyter (`.ipynb`) & mandatory Google Colab maintenance + `marimo convert` migrations (`uv`, Python 3.14+, clean-output hygiene) | — |
 | `marimo-pair` | Live marimo reactive kernel driving, in-memory DAG state inspection, and durable notebook commits via `marimo._code_mode` | `scripts/`, `references/` |
 | `marimo-pro` | Reactive marimo Python notebooks, `mo.ui` widgets, DAG execution, `mo.state`, and dual `pixi`/`uv` toolchains | `references/` |
+| `pdf-notebook-splitter` | Bookmark-aware PDF chunking and targeted section slicing under December 2026 Gemini Notebook (NotebookLM) word/size ceilings via `pixi run split-pdf` | `scripts/pdf_notebook_splitter.py` |
 | `python-pro` | Production Python 3.15 (3.14 floor, `uv`, `pixi`, Marimo default, `ruff`, `basedpyright` + `ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, Google overrides) | `examples/{pyproject.toml,pixi.toml,.pre-commit-config.yaml,ci.yml,pep723_script.py}`, `references/` |
 | `rust-pro` | Deterministic Rust 1.99.1+ (`std`, `no_std`, bare-metal), Pixi orchestration, NVIDIA Halos safety kernels, Google Rust Styleguide, RISC-V RVA23 | `examples/{pixi.toml,Cargo.toml,clippy.toml,rustfmt.toml}`, `references/` |
 
@@ -174,7 +175,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
 
 ## Using `mimir-agent-kit` in Cloud `remote-agents`
 
-Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 13 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/` (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) natively.
+Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 14 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/` (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) natively.
 
 ### Option A (Recommended): Native Multi-Repo Attachment in `Panoptic-Huginn`
 
@@ -196,7 +197,7 @@ git commit -m "chore(agents): attach mimir-agent-kit plugin submodule"
 
 ### Cloud Sandbox Notes & CLI Requirement
 
-- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **13 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/`** (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
+- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **14 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/`** (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
 - **CLI Version for `--remote-agent`**: Launching or attaching to Remote Agent sessions from a terminal (`agy --remote-agent`) requires `agy >= 1.4.12`. Upgrade via `agy update` if `agy --version` reports `1.4.11` or earlier.
 
 ---

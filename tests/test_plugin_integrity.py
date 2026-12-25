@@ -24,6 +24,7 @@ EXPECTED_SKILLS = {
     "jupyter-pro",
     "marimo-pair",
     "marimo-pro",
+    "pdf-notebook-splitter",
     "python-pro",
     "rust-pro",
 }
@@ -122,7 +123,7 @@ def test_plugin_manifest_and_workspace_discovery_configs() -> None:
 
 
 def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
-    """Ensure all 13 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
+    """Ensure all 14 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
     skills_dir = REPO_ROOT / "skills"
     discovered = {p.name for p in skills_dir.iterdir() if p.is_dir()}
     assert discovered == EXPECTED_SKILLS
@@ -202,6 +203,7 @@ def test_bundled_executable_scripts() -> None:
         REPO_ROOT / "scripts" / "academic_mcp_server.py",
         REPO_ROOT / "scripts" / "github_mcp_launcher.py",
         REPO_ROOT / "scripts" / "nasa_ads_mcp_server.py",
+        REPO_ROOT / "scripts" / "pdf_notebook_splitter.py",
         REPO_ROOT / "scripts" / "ci" / "snapshot_mcp_tools.py",
         REPO_ROOT / "skills" / "ada-pro" / "scripts" / "audit_ada_quality.py",
         REPO_ROOT / "skills" / "ada-spark-pro" / "scripts" / "audit_spark_proofs.py",
