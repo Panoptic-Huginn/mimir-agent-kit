@@ -690,6 +690,7 @@ def test_f8_prompt_cross_skill_links_resolve() -> None:
                 "jupyter-pro",
                 "marimo-pair",
                 "marimo-pro",
+                "pdf-notebook-splitter",
                 "python-pro",
                 "rust-pro",
             }:

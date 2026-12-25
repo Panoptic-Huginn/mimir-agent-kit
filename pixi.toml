@@ -23,6 +23,7 @@ actionlint = ">=1.7.12"
 
 [pypi-dependencies]
 mcp = ">=2.3.0"
+pypdf = ">=7.4.1"
 
 [feature.dev.pypi-dependencies]
 # Lint
@@ -65,6 +66,7 @@ audit = "deptry . && pip-audit"
 workflow-audit = "actionlint && zizmor --strict-collection --min-severity=low .github/"
 validate-settings = "python scripts/validate_agentic_settings.py --strict"
 snapshot-mcp-tools = "python scripts/ci/snapshot_mcp_tools.py"
+split-pdf = "python scripts/pdf_notebook_splitter.py"
 prek = "prek"
 prek-run = "prek run --all-files --show-diff-on-failure"
 
