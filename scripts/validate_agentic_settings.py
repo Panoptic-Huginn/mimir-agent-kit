@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI runner for AntiGravity 2.29.0 agentic settings validation."""
+"""CLI runner for Google Antigravity agentic settings validation."""
 
 import argparse
 import sys
@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="validate_agentic_settings",
-        description="Validate AntiGravity 2.29.0 agentic settings, skills, rules, hooks, and MCP configs.",
+        description="Validate Google Antigravity agentic settings, skills, rules, hooks, and MCP configs.",
     )
     parser.add_argument(
         "--path",
@@ -60,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Execute AntiGravity 2.29.0 validation suite.
+    """Execute Google Antigravity validation suite.
 
     Args:
         argv: Optional command-line arguments (defaults to sys.argv[1:]).

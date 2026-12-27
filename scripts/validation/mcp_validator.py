@@ -1,4 +1,4 @@
-"""Validator for AntiGravity 2.29.0 Model Context Protocol configuration (mcp_config.json)."""
+"""Validator for Google Antigravity Model Context Protocol configuration (mcp_config.json)."""
 
 import json
 import re
@@ -778,7 +778,7 @@ def validate_mcp_config_file(
     known_tools: dict[str, list[str]] | None = None,
     plugin_name: str | None = None,
 ) -> None:
-    """Validate mcp_config.json against AntiGravity 2.29.0 specifications.
+    """Validate mcp_config.json against Google Antigravity specifications.
 
     Args:
         config_file: Path to mcp_config.json.
@@ -903,7 +903,7 @@ def validate_mcp_config_file(
                 report.add(
                     code=ErrorCode.MCP004,
                     message=(
-                        f"Server '{server_name}' uses prohibited legacy SSE URL '{url}'. AntiGravity 2.29.0 requires Streamable HTTP (/mcp) or a stdio bridge."
+                        f"Server '{server_name}' uses prohibited legacy SSE URL '{url}'. Google Antigravity requires Streamable HTTP (/mcp) or a stdio bridge."
                     ),
                     severity=Severity.ERROR,
                     path=config_file,

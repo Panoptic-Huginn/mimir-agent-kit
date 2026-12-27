@@ -1,7 +1,7 @@
 """Tier 1: Feature Coverage E2E Tests (≥5 tests per feature across 10 features).
 
 Validates individual features in isolation derived from requirements (R1, R2, R3, R4)
-and AntiGravity 2.29.0 specifications.
+and Google Antigravity specifications.
 """
 
 import json
@@ -276,7 +276,7 @@ def test_f2_ci_workflow_concurrency_group() -> None:
 
 
 # ==============================================================================
-# Feature 3: AntiGravity 2.29.0 Skills Validation
+# Feature 3: Google Antigravity Skills Validation
 # ==============================================================================
 
 
@@ -371,7 +371,7 @@ def test_f3_skills_relative_markdown_links_resolve() -> None:
 
 
 # ==============================================================================
-# Feature 4: AntiGravity 2.29.0 Rules Validation
+# Feature 4: Google Antigravity Rules Validation
 # ==============================================================================
 
 
@@ -379,30 +379,37 @@ def test_f4_rules_location_in_rules_directory() -> None:
     """Verify rules are placed in rules/AGENTS.md and no top-level AGENTS.md exists at root."""
     assert (RULES_DIR / "AGENTS.md").is_file(), "Missing rules/AGENTS.md"
     assert not (REPO_ROOT / "AGENTS.md").exists(), (
-        "Top-level AGENTS.md placed at root is ignored by AntiGravity"
+        "Top-level AGENTS.md placed at root is ignored by Google Antigravity"
     )
 
 
 def test_f4_rules_plain_markdown_without_frontmatter() -> None:
-    """Verify rules/AGENTS.md is plain Markdown without YAML frontmatter."""
-    content = (RULES_DIR / "AGENTS.md").read_text(encoding="utf-8")
+    """Verify rules/AGENTS.md is plain Markdown without YAML frontmatter or BOM."""
+    raw = (RULES_DIR / "AGENTS.md").read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf"), (
+        "rules/AGENTS.md must not contain a UTF-8 BOM"
+    )
+    content = raw.decode("utf-8")
     assert not content.startswith("---"), (
         "rules/AGENTS.md must not contain YAML frontmatter"
     )
 
 
-def test_f4_rules_size_under_24000_bytes() -> None:
-    """Verify rules/AGENTS.md size does not exceed 24,000 bytes hard cap."""
+def test_f4_rules_size_under_l0_budget_and_platform_cap() -> None:
+    """Verify rules/AGENTS.md stays within the 3,000-byte L0 cap and 24,000-byte platform cap."""
     content_bytes = (RULES_DIR / "AGENTS.md").read_bytes()
+    assert len(content_bytes) <= 3_000, (
+        f"Plugin rules/AGENTS.md ({len(content_bytes)} bytes) exceeds 3,000-byte L0 budget"
+    )
     assert len(content_bytes) <= MAX_FILE_BYTES, (
         f"Rule file exceeds {MAX_FILE_BYTES} bytes"
     )
 
 
 def test_f4_rules_trigger_enums_valid() -> None:
-    """Verify rule trigger enum set contains canonical AntiGravity 2.29.0 triggers."""
-    expected = {"ALWAYS_ON", "MODEL_DECISION", "GLOB", "MANUAL"}
-    assert expected.issubset({t.upper() for t in ALLOWED_RULE_TRIGGERS})
+    """Verify rule trigger enum set contains strictly canonical Google Antigravity snake_case triggers."""
+    expected = {"always_on", "model_decision", "glob", "manual"}
+    assert expected == ALLOWED_RULE_TRIGGERS
 
 
 def test_f4_rules_token_budget_under_20000() -> None:
@@ -415,7 +422,7 @@ def test_f4_rules_token_budget_under_20000() -> None:
 
 
 # ==============================================================================
-# Feature 5: AntiGravity 2.29.0 Hooks Validation
+# Feature 5: Google Antigravity Hooks Validation
 # ==============================================================================
 
 
@@ -510,7 +517,7 @@ def test_f5_hooks_camel_case_format_contracts() -> None:
 
 
 # ==============================================================================
-# Feature 6: AntiGravity 2.29.0 MCP Config Validation
+# Feature 6: Google Antigravity MCP Config Validation
 # ==============================================================================
 
 
@@ -577,7 +584,7 @@ def test_f6_mcp_zero_plaintext_secrets_or_hardcoded_paths() -> None:
 
 
 # ==============================================================================
-# Feature 7: AntiGravity 2.29.0 Plugin Manifest Validation
+# Feature 7: Google Antigravity Plugin Manifest Validation
 # ==============================================================================
 
 
@@ -717,7 +724,7 @@ def test_f8_prompt_no_contradictory_safety_invariants() -> None:
 
 def test_f9_standardized_error_codes_defined() -> None:
     """Verify ErrorCode enum defines canonical codes across all categories."""
-    prefixes = {"SKL", "RUL", "HOK", "MCP", "PLG", "PRM", "TLS", "SEC", "SUP"}
+    prefixes = {"SKL", "RUL", "EVG", "HOK", "MCP", "PLG", "PRM", "TLS", "SEC", "SUP"}
     for code_val in ErrorCode:
         prefix = code_val.value[:3]
         assert prefix in prefixes, f"Unexpected error code prefix in '{code_val.value}'"

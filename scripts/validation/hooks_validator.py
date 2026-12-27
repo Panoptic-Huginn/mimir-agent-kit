@@ -1,4 +1,4 @@
-"""Validator for AntiGravity 2.29.0 lifecycle hooks (hooks.json)."""
+"""Validator for Google Antigravity lifecycle hooks (hooks.json)."""
 
 import json
 import os
@@ -142,7 +142,7 @@ def validate_hooks_file(
     report: ValidationReport,
     fix: bool = False,
 ) -> None:
-    """Validate a hooks.json file against AntiGravity 2.29.0 schema.
+    """Validate a hooks.json file against Google Antigravity schema.
 
     Args:
         hooks_file: Path to hooks.json.

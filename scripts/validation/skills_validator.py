@@ -1,4 +1,4 @@
-"""Validator for AntiGravity 2.29.0 skills (skills/ directory)."""
+"""Validator for Google Antigravity skills (skills/ directory)."""
 
 import os
 import re
@@ -35,7 +35,7 @@ def validate_skill_file(
     expected_name: str,
     report: ValidationReport,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    """Validate a single SKILL.md file against AntiGravity 2.29.0 specifications.
+    """Validate a single SKILL.md file against Google Antigravity specifications.
 
     Args:
         skill_file: Path to the SKILL.md file.
@@ -140,7 +140,7 @@ def validate_skill_file(
         report.add(
             code=ErrorCode.SKL005,
             message=(
-                f"Markdown body size ({body_bytes} bytes) exceeds AntiGravity {MAX_SKILL_BODY_BYTES} byte hard cap."
+                f"Markdown body size ({body_bytes} bytes) exceeds Google Antigravity {MAX_SKILL_BODY_BYTES} byte hard cap."
             ),
             severity=Severity.ERROR,
             path=skill_file,

@@ -37,10 +37,6 @@ ALLOWED_SKILL_SUBDIRECTORIES: set[str] = {
 }
 
 ALLOWED_RULE_TRIGGERS: set[str] = {
-    "ALWAYS_ON",
-    "MODEL_DECISION",
-    "GLOB",
-    "MANUAL",
     "always_on",
     "model_decision",
     "glob",
@@ -196,7 +192,7 @@ def estimate_token_count(text: str) -> int:
 
 
 def oracle_validate_skill(skill_dir: Path) -> list[ValidationIssue]:
-    """Authoritative AntiGravity 2.29.0 oracle validator for a skill directory.
+    """Authoritative Google Antigravity oracle validator for a skill directory.
 
     Args:
         skill_dir: Path to directory containing skill.
@@ -317,7 +313,7 @@ def oracle_validate_skill(skill_dir: Path) -> list[ValidationIssue]:
 def oracle_validate_rule(
     rule_file: Path, root: Path | None = None
 ) -> list[ValidationIssue]:
-    """Authoritative AntiGravity 2.29.0 oracle validator for a rule file.
+    """Authoritative Google Antigravity oracle validator for a rule file.
 
     Args:
         rule_file: Path to rule markdown file.
@@ -441,7 +437,7 @@ def oracle_validate_rule(
 def oracle_validate_hooks(
     hooks_data: dict[str, Any], path: Path
 ) -> list[ValidationIssue]:
-    """Authoritative AntiGravity 2.29.0 oracle validator for hooks data.
+    """Authoritative Google Antigravity oracle validator for hooks data.
 
     Args:
         hooks_data: Parsed JSON data from hooks.json.
@@ -560,7 +556,7 @@ def _validate_hook_handler(
 def oracle_validate_mcp_config(
     config_data: dict[str, Any], path: Path
 ) -> list[ValidationIssue]:
-    """Authoritative AntiGravity 2.29.0 oracle validator for MCP configuration.
+    """Authoritative Google Antigravity oracle validator for MCP configuration.
 
     Args:
         config_data: Parsed JSON data from mcp_config.json.
@@ -669,7 +665,7 @@ def oracle_validate_mcp_config(
 def oracle_validate_plugin_manifest(
     manifest_data: dict[str, Any], path: Path, root: Path
 ) -> list[ValidationIssue]:
-    """Authoritative AntiGravity 2.29.0 oracle validator for plugin manifest.
+    """Authoritative Google Antigravity oracle validator for plugin manifest.
 
     Args:
         manifest_data: Parsed JSON data from plugin.json.
@@ -895,7 +891,7 @@ def clean_validation_report() -> ValidationReport:
 
 @pytest.fixture
 def tmp_agentic_workspace(tmp_path: Path) -> Path:
-    """Fixture generating a compliant minimal AntiGravity 2.29.0 workspace for boundary testing.
+    """Fixture generating a compliant minimal Google Antigravity workspace for boundary testing.
 
     Args:
         tmp_path: Pytest temporary directory.

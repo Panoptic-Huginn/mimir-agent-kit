@@ -1,4 +1,4 @@
-"""AntiGravity 2.29.0 validation engine package for mimir-agent-kit."""
+"""Google Antigravity validation engine package for mimir-agent-kit."""
 
 from scripts.validation.codes import ErrorCode
 from scripts.validation.engine import validate_all

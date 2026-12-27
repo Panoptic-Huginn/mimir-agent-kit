@@ -65,6 +65,7 @@ deptry-check = "deptry ."
 audit = "deptry . && pip-audit"
 workflow-audit = "actionlint && zizmor --strict-collection --min-severity=low .github/"
 validate-settings = "python scripts/validate_agentic_settings.py --strict"
+check-hygiene = "python scripts/ci/check_agentic_hygiene.py --repo . --format text --strict"
 snapshot-mcp-tools = "python scripts/ci/snapshot_mcp_tools.py"
 split-pdf = "python scripts/pdf_notebook_splitter.py"
 prek = "prek"
@@ -80,6 +81,7 @@ check = { depends-on = [
   "typecheck",
   "audit",
   "workflow-audit",
+  "check-hygiene",
   "validate-settings",
   "test",
 ] }

@@ -1,4 +1,4 @@
-"""Report formatting and terminal rendering for AntiGravity validation."""
+"""Report formatting and terminal rendering for Google Antigravity validation."""
 
 import sys
 from typing import TYPE_CHECKING
@@ -40,12 +40,12 @@ def format_terminal(report: ValidationReport, use_color: bool = True) -> str:
 
     if report.is_clean:
         lines.append(
-            f"{bold}{green}[PASS]{reset} AntiGravity 2.29.0 Agentic Settings Validation: all checks passed cleanly."
+            f"{bold}{green}[PASS]{reset} Google Antigravity Agentic Settings Validation: all checks passed cleanly."
         )
         return "\n".join(lines)
 
     total_issues = len(report.issues)
-    header = f"{bold}{red}[FAIL]{reset} AntiGravity 2.29.0 Agentic Settings Validation ({total_issues} issue{'s' if total_issues != 1 else ''} found: {report.error_count} error{'s' if report.error_count != 1 else ''}, {report.warning_count} warning{'s' if report.warning_count != 1 else ''})"
+    header = f"{bold}{red}[FAIL]{reset} Google Antigravity Agentic Settings Validation ({total_issues} issue{'s' if total_issues != 1 else ''} found: {report.error_count} error{'s' if report.error_count != 1 else ''}, {report.warning_count} warning{'s' if report.warning_count != 1 else ''})"
     lines.extend((header, ""))
 
     for issue in report.issues:
