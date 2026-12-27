@@ -213,7 +213,8 @@ respect-gitignore = true
 
 [tool.agentic-hygiene]
 profile = "plugin"
-scan_scope = ["root", "rules"]
+scan_scope = ["root", "rules", "agents", "skills", "hooks"]
+evg003_scopes = ["root", "rules"]
 max_root_bytes = 3000
 target_root_bytes = 3000
 max_rule_bytes = 8000

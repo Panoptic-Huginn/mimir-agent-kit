@@ -86,7 +86,7 @@ Use **lazy-loaded `mimir-agent-kit_github`** (`call_mcp_tool`, `89` model-visibl
 
 ### MCP Apps Anti-Hallucination & Autonomous `--refresh-live` Self-Healing
 
-- **Why No Form Renders in Chat:** Antigravity `2.34.0+` advertises `io.modelcontextprotocol/ui` during `initialize`, but because `mimir-agent-kit_github` is lazy-loaded and invoked via the generic `call_mcp_tool` wrapper (which strips `_meta.ui.resourceUri`) and `github-mcp-server` sets `isError: true` on deferred stubs, **no interactive MCP App form is EVER rendered in chat**.
+- **Why No Form Renders in Chat:** Google Antigravity advertises `io.modelcontextprotocol/ui` during `initialize`, but because `mimir-agent-kit_github` is lazy-loaded and invoked via the generic `call_mcp_tool` wrapper (which strips `_meta.ui.resourceUri`) and `github-mcp-server` sets `isError: true` on deferred stubs, **no interactive MCP App form is EVER rendered in chat**.
 
 - **Strict Prohibition:** Agents MUST **NEVER** claim an interactive Issue or PR form was shown/rendered or ask the user to click "Submit" if `issue_write`, `create_pull_request`, or `update_pull_request` ever returns `"An interactive form has been shown to the user..."`.
 

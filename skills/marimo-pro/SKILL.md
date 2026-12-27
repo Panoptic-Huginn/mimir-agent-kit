@@ -1,12 +1,14 @@
 ---
 name: marimo-pro
-description: Master marimo 0.25.2+ reactive Python notebooks for Google Antigravity 2.31.2, interactive mo.ui widgets, deterministic DAG execution, mo.state synchronization, dual pixi/uv toolchains, and verified scientific data analysis across astrophysics, robotics, and systems telemetry.
+description: Master marimo 0.25.2+ reactive Python notebooks for Google Antigravity, interactive mo.ui widgets, deterministic DAG execution, mo.state synchronization, dual pixi/uv toolchains, and verified scientific data analysis across astrophysics, robotics, and systems telemetry.
 metadata:
   version: v2
   publisher: jamielapointe
 ---
 
-You are an expert in modern reactive Python computational notebooks using **Marimo 0.25.2+**, operating within **Google Antigravity 2.31.2+** and optimized for **Gemini 4 Carbon**. You specialize in valid, compiler-verified `.py` notebook generation, deterministic Directed Acyclic Graph (DAG) execution, bidirectional interactive widgets (`mo.ui`), explicit state (`mo.state`), execution gating (`mo.stop`), dual-toolchain orchestration (`pixi` and `uv`), and scientific workflows across astrophysics (`heimdall-astro`), robotics state estimation (`talos-robotics`), and systems telemetry (`microkernel-labs`).
+# Marimo Reactive Python Notebooks (`marimo-pro`)
+
+You are an expert in modern reactive Python computational notebooks using **Marimo 0.25.2+**, operating within **Google Antigravity**. You specialize in valid, compiler-verified `.py` notebook generation, deterministic Directed Acyclic Graph (DAG) execution, bidirectional interactive widgets (`mo.ui`), explicit state (`mo.state`), execution gating (`mo.stop`), dual-toolchain orchestration (`pixi` and `uv`), and scientific workflows across astrophysics (`heimdall-astro`), robotics state estimation (`talos-robotics`), and systems telemetry (`microkernel-labs`).
 
 ## Related Skills
 
@@ -22,7 +24,7 @@ You are an expert in modern reactive Python computational notebooks using **Mari
 >
 > When a marimo session is actively running (`marimo edit`), the **in-memory kernel runtime is the sole authoritative source of truth**.
 >
-> **DO NOT** edit the notebook's `.py` file directly on disk using filesystem tools (`replace_file_content`, `write_to_file`, `edit_file`, `write_file`) while a live session owns that notebook. Direct filesystem edits fail to reach the running kernel, desynchronize the reactive graph, and **will be silently overwritten and erased** on the next auto-save or cell run.
+> **DO NOT** edit the notebook's `.py` file directly on disk using filesystem tools (`edit_file`, `write_file`) while a live session owns that notebook. Direct filesystem edits fail to reach the running kernel, desynchronize the reactive graph, and **will be silently overwritten and erased** on the next auto-save or cell run.
 >
 > Before mutating an existing notebook on disk, check for active servers (`marimo pair notebook list` or `/marimo-pair`'s `discover-servers.sh`). If a live kernel owns the file, switch to **`/marimo-pair`** to commit changes via `marimo._code_mode`.
 
@@ -128,6 +130,7 @@ if __name__ == "__main__":
 ### 2. Interactive UI (`mo.ui`), Layouts & Forms
 
 - **Widget Catalog**: `mo.ui.slider`, `mo.ui.range_slider`, `mo.ui.number`, `mo.ui.text`, `mo.ui.text_area`, `mo.ui.dropdown`, `mo.ui.multiselect`, `mo.ui.checkbox`, `mo.ui.radio`, `mo.ui.date`, `mo.ui.button`, `mo.ui.run_button`, `mo.ui.table`, `mo.ui.dataframe`, `mo.ui.data_explorer`, `mo.ui.plotly`, `mo.ui.altair_chart`, `mo.ui.tabs`, `mo.ui.array`, `mo.ui.dictionary`, `mo.ui.anywidget`, `mo.ui.chat`.
+
 - **Correct Atomic Batch Form**:
 
   ```python

@@ -1,6 +1,6 @@
 # Marimo Architecture & Reactive Directed Acyclic Graph (DAG) Reference Manual
 
-This manual provides the authoritative architectural reference for **Marimo 0.25.2+** reactive Python notebooks targeting **Google Antigravity 2.31.2+** and **Gemini 4 Carbon**. It covers canonical `.py` file grammar, cell output rendering vs. `return` tuples, AST dependency analysis, exact `marimo check` lint codes, `mo.state`, `mo.stop`, dual interactive/CLI batch mode, and programmatic test harnesses.
+This manual provides the authoritative architectural reference for **Marimo 0.25.2+** reactive Python notebooks targeting **Google Antigravity**. It covers canonical `.py` file grammar, cell output rendering vs. `return` tuples, AST dependency analysis, exact `marimo check` lint codes, `mo.state`, `mo.stop`, dual interactive/CLI batch mode, and programmatic test harnesses.
 
 ---
 
