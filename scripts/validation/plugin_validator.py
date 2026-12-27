@@ -1,4 +1,4 @@
-"""Validator for AntiGravity 2.29.0 plugin manifest (plugin.json) and discovery configs."""
+"""Validator for Google Antigravity plugin manifest (plugin.json) and discovery configs."""
 
 import json
 import re

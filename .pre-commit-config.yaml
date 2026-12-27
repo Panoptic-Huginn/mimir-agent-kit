@@ -128,6 +128,12 @@ repos:
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
+      - id: agentic-hygiene-check
+        name: Antigravity Evergreen Agentic Hygiene Check (pixi)
+        entry: pixi run python scripts/ci/check_agentic_hygiene.py --repo . --format text --strict
+        language: system
+        pass_filenames: false
+        files: ^(AGENTS\.md|GEMINI\.md|plugin\.json|hooks\.json|pyproject\.toml|pixi\.toml|rules/.*|agents/.*|skills/.*|\.agents/.*|scripts/ci/check_agentic_hygiene\.py)$
       - id: agentic-settings-validation
         name: Antigravity Agentic Settings & Supply-Chain Validation (pixi)
         entry: pixi run python scripts/validate_agentic_settings.py --strict

@@ -1,4 +1,4 @@
-"""Comprehensive test suite for AntiGravity 2.29.0 agentic settings validation engine."""
+"""Comprehensive test suite for Google Antigravity agentic settings validation engine."""
 
 import json
 import os
@@ -396,29 +396,27 @@ def test_rules_rul004_size_cap_and_token_budget(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "trigger",
+    ("trigger", "extra_frontmatter"),
     [
-        "ALWAYS_ON",
-        "MODEL_DECISION",
-        "GLOB",
-        "MANUAL",
-        "always_on",
-        "model_decision",
-        "glob",
-        "manual",
-        "CORTEX_MEMORY_TRIGGER_ALWAYS_ON",
-        "CORTEX_MEMORY_TRIGGER_MODEL_DECISION",
-        "CORTEX_MEMORY_TRIGGER_GLOB",
-        "CORTEX_MEMORY_TRIGGER_MANUAL",
+        ("always_on", ""),
+        (
+            "model_decision",
+            'description: "Apply to architecture docs. Don\'t use for unit tests."\n',
+        ),
+        ("glob", 'globs: "*.py, **/*.py"\n'),
+        ("manual", ""),
     ],
 )
-def test_rules_canonical_triggers_pass(tmp_path: Path, trigger: str) -> None:
-    """RUL003: All 12 canonical triggers pass cleanly with 0 issues."""
+def test_rules_canonical_triggers_pass(
+    tmp_path: Path, trigger: str, extra_frontmatter: str
+) -> None:
+    """RUL003: All 4 strict snake_case canonical triggers pass cleanly with 0 issues."""
     agents_rules = tmp_path / ".agents" / "rules"
     agents_rules.mkdir(parents=True)
-    rule_file = agents_rules / f"{trigger.lower()}_rule.md"
+    rule_file = agents_rules / f"{trigger}_rule.md"
     rule_file.write_text(
-        f"---\ntrigger: {trigger}\n---\n# Rule content\nBody text\n", encoding="utf-8"
+        f"---\ntrigger: {trigger}\n{extra_frontmatter}---\n# Rule content\nBody text\n",
+        encoding="utf-8",
     )
 
     report = ValidationReport()
@@ -434,6 +432,14 @@ def test_rules_canonical_triggers_pass(tmp_path: Path, trigger: str) -> None:
 @pytest.mark.parametrize(
     "invalid_trigger",
     [
+        "ALWAYS_ON",
+        "MODEL_DECISION",
+        "GLOB",
+        "MANUAL",
+        "CORTEX_MEMORY_TRIGGER_ALWAYS_ON",
+        "CORTEX_MEMORY_TRIGGER_MODEL_DECISION",
+        "CORTEX_MEMORY_TRIGGER_GLOB",
+        "CORTEX_MEMORY_TRIGGER_MANUAL",
         "Always_On",
         "AlwaysOn",
         "ALWAYS-ON",
@@ -451,10 +457,10 @@ def test_rules_canonical_triggers_pass(tmp_path: Path, trigger: str) -> None:
         "123",
     ],
 )
-def test_rules_invalid_or_mixed_case_triggers_rejected(
+def test_rules_invalid_or_legacy_triggers_rejected(
     tmp_path: Path, invalid_trigger: str
 ) -> None:
-    """RUL003: Verify mixed-case, hyphenated, arbitrary, or empty triggers are rejected."""
+    """RUL003: Reject legacy uppercase, protobuf, mixed-case, hyphenated, or empty triggers."""
     agents_rules = tmp_path / ".agents" / "rules"
     agents_rules.mkdir(parents=True)
     rule_file = agents_rules / "invalid_rule.md"
@@ -474,17 +480,17 @@ def test_rules_invalid_or_mixed_case_triggers_rejected(
     assert rul003_issues[0].suggestion is not None
 
 
-def test_cli_runner_with_uppercase_trigger_rule(
+def test_cli_runner_rejects_legacy_uppercase_trigger_and_accepts_snake_case(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify CLI main entrypoint returns exit code 0 when rule uses uppercase ALWAYS_ON."""
+    """Verify CLI rejects legacy ALWAYS_ON trigger and passes strict snake_case glob trigger."""
     agents_rules = tmp_path / ".agents" / "rules"
     agents_rules.mkdir(parents=True)
-    (agents_rules / "valid_upper.md").write_text(
+    rule_path = agents_rules / "production_rule.md"
+    rule_path.write_text(
         "---\ntrigger: ALWAYS_ON\n---\n# Production Rule\nEnforce strict git standards.\n",
         encoding="utf-8",
     )
-    # Include mandatory discovery configs and rules/AGENTS.md for complete workspace compliance
     (tmp_path / ".agents" / "skills.json").write_text(
         '{"entries": []}\n', encoding="utf-8"
     )
@@ -496,14 +502,23 @@ def test_cli_runner_with_uppercase_trigger_rule(
         "# Workspace Rules\nPlain markdown rule.\n", encoding="utf-8"
     )
 
-    exit_code = main(["--strict", "--path", str(tmp_path), "--no-color"])
-    captured = capsys.readouterr()
-    assert exit_code == 0
-    assert "[PASS]" in captured.out
+    fail_code = main(["--strict", "--path", str(tmp_path), "--no-color"])
+    fail_out = capsys.readouterr()
+    assert fail_code == 1
+    assert "RUL003" in fail_out.out
+
+    rule_path.write_text(
+        '---\ntrigger: glob\nglobs: "*.py, **/*.py"\n---\n# Production Rule\nEnforce strict git standards.\n',
+        encoding="utf-8",
+    )
+    pass_code = main(["--strict", "--path", str(tmp_path), "--no-color"])
+    pass_out = capsys.readouterr()
+    assert pass_code == 0
+    assert "[PASS]" in pass_out.out
 
 
 def test_rules_token_budget_accounting_across_trigger_types(tmp_path: Path) -> None:
-    """Verify that only always_on trigger variants count against the 20,000 token limit."""
+    """Verify that only always_on rules count against the 20,000 token limit."""
     agents_rules = tmp_path / ".agents" / "rules"
     agents_rules.mkdir(parents=True)
 
@@ -511,26 +526,65 @@ def test_rules_token_budget_accounting_across_trigger_types(tmp_path: Path) -> N
     # Each file is ~17.5KB (< 24KB limit). Because they are not always_on, RUL004 must NOT be raised.
     for i in range(6):
         (agents_rules / f"non_always_{i}.md").write_text(
-            f"---\ntrigger: MODEL_DECISION\n---\n{'word ' * 3500}\n",
+            '---\ntrigger: model_decision\ndescription: "Scoped evaluation rules. Don\'t use for unrelated modules."\n---\n'
+            f"{'word ' * 3500}\n",
             encoding="utf-8",
         )
     report_non_always = ValidationReport()
     validate_rules(tmp_path, report_non_always)
     assert not any(i.code == ErrorCode.RUL004 for i in report_non_always.issues)
 
-    # Now add always-on files exceeding 20,000 tokens using mixed uppercase/lowercase/protobuf triggers
-    for i, t in enumerate(
-        ["ALWAYS_ON", "always_on", "CORTEX_MEMORY_TRIGGER_ALWAYS_ON"] * 2
-    ):
+    # Now add always_on files exceeding 20,000 tokens
+    for i in range(6):
         (agents_rules / f"always_{i}.md").write_text(
-            f"---\ntrigger: {t}\n---\n{'word ' * 3500}\n",
+            f"---\ntrigger: always_on\n---\n{'word ' * 3500}\n",
             encoding="utf-8",
         )
     report_always = ValidationReport()
     validate_rules(tmp_path, report_always)
     rul004_issues = [i for i in report_always.issues if i.code == ErrorCode.RUL004]
     assert len(rul004_issues) == 1
-    assert "exceeds AntiGravity 20000 token limit" in rul004_issues[0].message
+    assert "exceeds Google Antigravity 20000 token limit" in rul004_issues[0].message
+
+
+def test_rules_flat_scan_globs_braces_negative_trigger_and_evergreen(
+    tmp_path: Path,
+) -> None:
+    """Verify flat 1-level scan (RUL007), globs braces & model_decision (RUL006), and EVG001-EVG004."""
+    agents_rules = tmp_path / ".agents" / "rules"
+    nested_dir = agents_rules / "nested"
+    nested_dir.mkdir(parents=True)
+    (nested_dir / "ignored.md").write_text(
+        '---\ntrigger: glob\nglobs: "*.py"\n---\n# Nested\n', encoding="utf-8"
+    )
+    (agents_rules / "bad_glob.md").write_text(
+        '---\ntrigger: glob\nglobs: "*.{c,h}"\n---\n# Brace glob\n',
+        encoding="utf-8",
+    )
+    (agents_rules / "bad_model_decision.md").write_text(
+        '---\ntrigger: model_decision\ndescription: "Apply when editing docs."\n---\n# Missing negative trigger\n',
+        encoding="utf-8",
+    )
+    (agents_rules / "stale_rule.md").write_text(
+        '---\ntrigger: glob\nglobs: "*.cpp"\n---\n'
+        "Requires Antigravity App 2.34.0+, Gemini 4 (Neon / Carbon), driver 620.85.02, and `@docs/old.md`.\n"
+        "Safe phrases: ARM NEON high throughput and carbon high-temperature alloy.\n",
+        encoding="utf-8",
+    )
+
+    report = ValidationReport()
+    validate_rules(tmp_path, report)
+    codes = {issue.code for issue in report.issues}
+    assert ErrorCode.RUL007 in codes
+    assert ErrorCode.RUL006 in codes
+    assert ErrorCode.EVG001 in codes
+    assert ErrorCode.EVG002 in codes
+    assert ErrorCode.EVG003 in codes
+    assert ErrorCode.EVG004 in codes
+    evg002_msgs = [i.message for i in report.issues if i.code == ErrorCode.EVG002]
+    assert len(evg002_msgs) == 1
+    assert "ARM NEON" not in evg002_msgs[0]
+    assert "carbon high-temperature" not in evg002_msgs[0]
 
 
 # ============================================================================

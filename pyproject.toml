@@ -210,3 +210,23 @@ exclude = [
 flavor = "gfm"
 line-length = 9999
 respect-gitignore = true
+
+[tool.agentic-hygiene]
+profile = "plugin"
+scan_scope = ["root", "rules"]
+max_root_bytes = 3000
+target_root_bytes = 3000
+max_rule_bytes = 8000
+target_rule_bytes = 7600
+max_platform_bytes = 24000
+max_always_on_tokens = 20000
+required_tokens = [
+  "github-flow-lifecycle",
+  "**NEVER** merge a Pull Request",
+  "unless",
+  "gh pr merge",
+  "github-mcp-server",
+  "`mimir-agent-kit_github`",
+  "local `git` CLI",
+  "pixi.toml",
+]

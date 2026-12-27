@@ -1,4 +1,4 @@
-"""Data models and report structures for AntiGravity 2.29.0 validation."""
+"""Data models and report structures for Google Antigravity validation."""
 
 import enum
 import json

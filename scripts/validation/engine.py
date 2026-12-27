@@ -1,4 +1,4 @@
-"""Central validation engine executing all AntiGravity 2.29.0 validators."""
+"""Central validation engine executing all Google Antigravity validators."""
 
 from pathlib import Path
 
@@ -20,7 +20,7 @@ def validate_all(
     fix: bool = False,
     known_tools: dict[str, list[str]] | None = None,
 ) -> ValidationReport:
-    """Run all AntiGravity 2.29.0 validation checks against target repository.
+    """Run all Google Antigravity validation checks against target repository.
 
     Args:
         repo_root: Repository root path (defaults to current working directory).
