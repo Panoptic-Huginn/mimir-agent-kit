@@ -1,6 +1,6 @@
 # Dual Toolchain Operations: `pixi`, `uv`, and Pure `uv` CI Gates
 
-This reference establishes the operational boundaries and command mappings between **`pixi`** (hybrid C++/Rust/CUDA/Python environments) and **`uv`** (pure-Python PEP 723 standalone notebooks and Antigravity CI gates) for **Marimo 0.25.2+** on **Python 3.14.8+ / 3.15** and **Google Antigravity 2.31.2+**.
+This reference establishes the operational boundaries and command mappings between **`pixi`** (hybrid C++/Rust/CUDA/Python environments) and **`uv`** (pure-Python PEP 723 standalone notebooks and Antigravity CI gates) for **Marimo 0.25.2+** on **Python 3.14.8+ / 3.15** and **Google Antigravity**.
 
 ---
 

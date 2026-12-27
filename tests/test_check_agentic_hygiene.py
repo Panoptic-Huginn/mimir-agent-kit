@@ -9,6 +9,7 @@ import pytest
 from scripts.ci.check_agentic_hygiene import (
     HygieneCode,
     Profile,
+    ScanScope,
     Severity,
     main,
     parse_frontmatter,
@@ -74,16 +75,34 @@ def _write_clean_repo(
 
 @pytest.mark.unit
 def test_live_mimir_repository_passes_strict_and_fast() -> None:
-    """Current mimir-agent-kit repository passes strict hygiene in well under 100 ms."""
-    start = time.perf_counter()
+    """Current mimir-agent-kit repository passes strict hygiene cleanly and within CI budgets."""
+    fast_start = time.perf_counter()
+    fast_report = run_hygiene_check(
+        REPO_ROOT,
+        strict=True,
+        scope_override=(ScanScope.ROOT.value, ScanScope.RULES.value),
+    )
+    fast_elapsed_ms = (time.perf_counter() - fast_start) * 1000.0
+
+    assert fast_report.passed, fast_report.format_text()
+    assert fast_report.profile is Profile.PLUGIN
+    assert fast_report.error_count == 0
+    assert fast_report.warning_count == 0
+    assert fast_elapsed_ms < 100.0, (
+        f"Root+rules hygiene check took {fast_elapsed_ms:.2f} ms (>= 100 ms)"
+    )
+
+    full_start = time.perf_counter()
     report = run_hygiene_check(REPO_ROOT, strict=True)
-    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    full_elapsed_ms = (time.perf_counter() - full_start) * 1000.0
 
     assert report.passed, report.format_text()
     assert report.profile is Profile.PLUGIN
     assert report.error_count == 0
     assert report.warning_count == 0
-    assert elapsed_ms < 100.0, f"Hygiene check took {elapsed_ms:.2f} ms (>= 100 ms)"
+    assert full_elapsed_ms < 1000.0, (
+        f"Full 5-scope hygiene check took {full_elapsed_ms:.2f} ms (>= 1000 ms)"
+    )
 
 
 @pytest.mark.unit
@@ -787,3 +806,126 @@ def test_rul008_allows_rfc3986_uri_schemes_and_backticked_markdown_links(
 
     report = run_hygiene_check(tmp_path, strict=True)
     assert report.passed, report.format_text()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("policy", ["off", "eager", "sandbox", "auto"])
+def test_agt005_accepts_off_and_canonical_command_policies(
+    tmp_path: Path, policy: str
+) -> None:
+    """AGT005 accepts read-only 'off' and all canonical Antigravity command execution policies."""
+    _write_clean_repo(tmp_path, scan_scope=["root", "rules", "agents"])
+    agents_dir = tmp_path / ".agents" / "agents"
+    agents_dir.mkdir(parents=True)
+    (agents_dir / "fusa-auditor.md").write_text(
+        "---\n"
+        "name: fusa-auditor\n"
+        "description: Read-only safety assessor. Don't use for file edits.\n"
+        "mainAgent: false\n"
+        "subagent: true\n"
+        "model: pro\n"
+        f'commandExecutionPolicy: "{policy}"\n'
+        "tools:\n"
+        "  - read_file\n"
+        "  - send_message\n"
+        "---\n"
+        "# Auditor\n",
+        encoding="utf-8",
+    )
+
+    report = run_hygiene_check(tmp_path, strict=True)
+    assert report.passed, report.format_text()
+
+
+@pytest.mark.unit
+def test_sec001_exempts_ellipsis_placeholders_but_catches_real_usernames(
+    tmp_path: Path,
+) -> None:
+    """SEC001 ignores literal /Users/... and /home/... placeholders while flagging real usernames."""
+    _write_clean_repo(
+        tmp_path,
+        agents_body=(
+            "# Portability\n\n"
+            "- Never hardcode `/Users/...` or `/home/...` or `/Users/.../project`.\n"
+        ),
+        with_rules=False,
+    )
+    clean_report = run_hygiene_check(tmp_path, strict=True)
+    assert clean_report.passed, clean_report.format_text()
+
+    # Construct real username examples dynamically so repo-wide secret hygiene scans stay clean.
+    leaked_macos = "/Users/" + "jamie" + "-lapointe/dev"
+    leaked_linux = "/home/" + "alice/workspace"
+    (tmp_path / "AGENTS.md").write_text(
+        f"# Leaked\n\n- Bad paths: `{leaked_macos}` and `{leaked_linux}`.\n",
+        encoding="utf-8",
+    )
+    dirty_report = run_hygiene_check(tmp_path, strict=True)
+    sec_findings = [f for f in dirty_report.findings if f.code is HygieneCode.SEC001]
+    assert len(sec_findings) == 1
+    assert not dirty_report.passed
+
+    # Also verify each leaked path triggers independently.
+    for leaked in (leaked_macos, leaked_linux):
+        (tmp_path / "AGENTS.md").write_text(f"# Leaked\n\n{leaked}\n", encoding="utf-8")
+        single_report = run_hygiene_check(tmp_path, strict=True)
+        assert any(f.code is HygieneCode.SEC001 for f in single_report.findings)
+
+
+@pytest.mark.unit
+def test_evg003_scopes_defaults_to_all_scan_scopes_and_supports_override(
+    tmp_path: Path,
+) -> None:
+    """evg003_scopes defaults to all active scan_scope entries and restricts only EVG003 when set."""
+    _write_clean_repo(
+        tmp_path,
+        scan_scope=["root", "rules", "agents", "skills", "hooks"],
+    )
+    skill_dir = tmp_path / ".agents" / "skills" / "lang-pack"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: lang-pack\n"
+        "description: Language pack skill pinning Rust 1.99.1+ and Python 3.15.\n"
+        "---\n"
+        "# Lang Pack\n\nTargets Rust 1.99.1+ and Python 3.15.\n",
+        encoding="utf-8",
+    )
+
+    # 1. Default (evg003_scopes omitted): EVG003 fires inside skills/.
+    default_report = run_hygiene_check(tmp_path, strict=True)
+    assert any(f.code is HygieneCode.EVG003 for f in default_report.findings)
+
+    # 2. Restrict evg003_scopes to ["root", "rules"]: skills EVG003 allowed,
+    #    while EVG001/EVG002/EVG004/SEC001 are still enforced in skills/ and EVG003 in root/rules.
+    _write_clean_repo(
+        tmp_path,
+        scan_scope=["root", "rules", "agents", "skills", "hooks"],
+        pyproject_extra='evg003_scopes = ["root", "rules"]\n',
+    )
+    scoped_clean = run_hygiene_check(tmp_path, strict=True)
+    assert scoped_clean.passed, scoped_clean.format_text()
+
+    # EVG001/EVG002/EVG004 still fail in skills/ even when evg003_scopes excludes skills.
+    (skill_dir / "SKILL.md").write_text(
+        "---\n"
+        "name: lang-pack\n"
+        "description: Language pack skill with stale Antigravity pin.\n"
+        "---\n"
+        "# Lang Pack\n\nRequires Antigravity 2.34.0+, Gemini 4 Carbon, and replace_file_content.\n",
+        encoding="utf-8",
+    )
+    scoped_dirty = run_hygiene_check(tmp_path, strict=True)
+    codes = {f.code for f in scoped_dirty.findings}
+    assert {HygieneCode.EVG001, HygieneCode.EVG002, HygieneCode.EVG004}.issubset(codes)
+
+    # Invalid evg003_scopes entry fails cleanly via ValueError.
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.agentic-hygiene]\n"
+        'profile = "repo"\n'
+        'scan_scope = ["root", "rules"]\n'
+        'evg003_scopes = ["bogus_scope"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Invalid evg003_scopes entry"):
+        run_hygiene_check(tmp_path, strict=True)

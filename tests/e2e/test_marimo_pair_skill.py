@@ -528,8 +528,10 @@ def test_t3_cross_marimo_pro_runtime_source_of_truth_guardrail() -> None:
     content = MARIMO_PRO_MD.read_text(encoding="utf-8")
     assert "Runtime Source of Truth Guardrail" in content
     assert "CRITICAL RUNTIME INVARIANT" in content
-    assert "replace_file_content" in content
-    assert "write_to_file" in content
+    assert "edit_file" in content
+    assert "write_file" in content
+    assert "replace_file_content" not in content
+    assert "write_to_file" not in content
     assert "/marimo-pair" in content
 
 

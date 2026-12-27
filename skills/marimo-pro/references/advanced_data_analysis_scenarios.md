@@ -1,6 +1,6 @@
 # Advanced Domain Recipes: Astrophysics, Real-Time Robotics & Systems Telemetry
 
-This reference provides three complete, runnable, visually rendering **Marimo 0.25.2+** domain blueprints designed for **Python 3.14.8+ / 3.15** and **Google Antigravity 2.31.2+**.
+This reference provides three complete, runnable, visually rendering **Marimo 0.25.2+** domain blueprints designed for **Python 3.14.8+ / 3.15** and **Google Antigravity**.
 
 > [!IMPORTANT]
 > **Four Non-Negotiable Blueprint Invariants Verified Across Every Recipe:**

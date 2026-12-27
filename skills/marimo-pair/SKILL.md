@@ -1,11 +1,11 @@
 ---
 name: marimo-pair
 description: >-
-  Live interactive pair-programming skill for Google Antigravity 2.31.2+ (Gemini
-  4 Carbon) and running Marimo 0.25.2+ notebooks. Activates when inspecting live
-  kernel state, profiling in-memory globals, or driving surgical reactive cell
-  mutations through an ephemeral scratchpad via marimo._code_mode, the native
-  marimo pair CLI, or Streamable HTTP MCP (--mcp code-mode / --mcp tools).
+  Live interactive pair-programming skill for Google Antigravity and running
+  Marimo 0.25.2+ notebooks. Activates when inspecting live kernel state,
+  profiling in-memory globals, or driving surgical reactive cell mutations
+  through an ephemeral scratchpad via marimo._code_mode, the native marimo pair
+  CLI, or Streamable HTTP MCP (--mcp code-mode / --mcp tools).
 metadata:
   version: "2.0.0"
   publisher: mimir-agent-kit
@@ -13,7 +13,7 @@ metadata:
 
 # Live Interactive Pairing with Marimo 0.25.2+ (`marimo-pair`)
 
-Optimized for **Google Antigravity 2.31.2+**, **Gemini 4 Carbon**, and **Marimo 0.25.2+**.
+Optimized for **Google Antigravity** and **Marimo 0.25.2+**.
 
 > [!CRITICAL]
 > **Operational Cardinal Rule: Active Kernel is the Source of Truth**
@@ -30,7 +30,7 @@ Choose the appropriate pairing channel for your environment:
 2. **Bundled POSIX Scripts (Cross-platform Linux / macOS / WSL2 / SSH fallback):** Resolve `<SKILL_DIR>` to this skill's directory (the directory containing this `SKILL.md`):
    - [scripts/discover-servers.sh](scripts/discover-servers.sh) (`<SKILL_DIR>/scripts/discover-servers.sh`) — Probes `~/.local/state/marimo/servers/` (POSIX / WSL2 + Windows host fallback) and active `/api/sessions` endpoints.
    - [scripts/execute-code.sh](scripts/execute-code.sh) (`<SKILL_DIR>/scripts/execute-code.sh`) — Streams Python scratchpads to `POST /api/kernel/execute` over HTTP/SSE, supporting `--url`, `--session`, `--file`, `--token`, and `--token-file`.
-3. **Antigravity 2.31.2 MCP Bridge:** Launch with `marimo edit notebook.py --headless --no-token --mcp code-mode --port 2718` (or `--mcp tools`) and connect via Streamable HTTP at `http://127.0.0.1:2718/mcp/server`.
+3. **Antigravity MCP Bridge:** Launch with `marimo edit notebook.py --headless --no-token --mcp code-mode --port 2718` (or `--mcp tools`) and connect via Streamable HTTP at `http://127.0.0.1:2718/mcp/server`.
 
 ---
 
@@ -48,6 +48,7 @@ Choose the appropriate pairing channel for your environment:
    ```
 
    Always bind to the `session_id` returned by discovery (it persists across browser reloads and file renames). If multiple sessions exist for the same notebook, ask the user before selecting one. If no session appears, remind the user to open the notebook URL in a browser tab so the kernel instantiates.
+
 2. **Inspect Kernel State (Read-Only Scratchpad):**
    Query `ctx.cells`, `ctx.graph`, and `ctx.globals` before mutating anything:
 
@@ -64,8 +65,10 @@ Choose the appropriate pairing channel for your environment:
 
 3. **Plan AST-Safe Cell Topology (Zero Redefinitions, Zero Cycles):**
    Respect **Single Variable Definition Rule**, **Cycle Prevention**, **No Wildcard Imports**, and reuse existing empty cells with `ctx.edit_cell` before creating new cells.
+
 4. **Mutate & Explicitly Run Cells (`ctx.run_cell`):**
    Cells do **not** auto-execute on `create_cell` or `edit_cell`. Enqueue `ctx.run_cell(cid)` inside the same `async with cm.get_context() as ctx:` block so Marimo flushes the mutation and executes its reactive DAG on context exit.
+
 5. **Verify Execution Status, Errors & Outputs:**
    Run a follow-up read-only scratchpad inspecting `cell.status`, `cell.errors`, `cell.output`, `cell.console_outputs`, or `await ctx.screenshot(cell_id=cid)` when visually verifying plots and UI widgets.
 
@@ -89,7 +92,7 @@ Choose the appropriate pairing channel for your environment:
 Load only the specific reference needed for your current pairing step:
 
 - **[Code-Mode Context API & Safe AST Mutations](references/code_mode_api.md)** — Full Marimo 0.25.2+ `AsyncCodeModeContext` reference (`ctx.cells.find`/`grep`, `ctx.globals`, `ctx.graph`, `ctx.packages`, `ctx.find_cell_defining_object`, `StaleCellError`, `Delete-and-Create` refactoring, rich representations, and screenshots).
-- **[Antigravity 2.31.2 MCP Bridge Configuration](references/mcp_bridge_configuration.md)** — Streamable HTTP `mcp_config.json` setup on port `2718` (`/mcp/server`), `--mcp code-mode` vs `--mcp tools`, `--mcp-allow-remote`, all 10 built-in MCP inspection tools (`GetMarimoRules`, `LintNotebook`, etc.), and `marimo pair docs`.
+- **[Antigravity MCP Bridge Configuration](references/mcp_bridge_configuration.md)** — Streamable HTTP `mcp_config.json` setup on port `2718` (`/mcp/server`), `--mcp code-mode` vs `--mcp tools`, `--mcp-allow-remote`, all 10 built-in MCP inspection tools (`GetMarimoRules`, `LintNotebook`, etc.), and `marimo pair docs`.
 - **[Session Discovery, Auth & Troubleshooting](references/session_targeting_troubleshooting.md)** — Token authentication (`--token-file`), WSL2 / SSH remote tunneling, `StaleCellError` recovery, `molab` / multi-session ambiguity, and fixing Disk-Edit Desynchronization.
 
 ---

@@ -1,0 +1,17 @@
+{
+  "mimir-git-github-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|call_mcp_tool|mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/hooks/run_hook.sh ./scripts/hooks/git_github_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
