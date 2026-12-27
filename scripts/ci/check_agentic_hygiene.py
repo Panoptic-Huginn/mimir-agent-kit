@@ -16,7 +16,7 @@ import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 
 if TYPE_CHECKING:
@@ -345,8 +345,9 @@ MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)#\s]+)(?:#[^)]*)?\)")
 PIXI_RUN_RE = re.compile(r"\bpixi\s+run\s+([^\n`;&|,()\"]+)")
 INLINE_PYTHON_C_RE = re.compile(r"\bpython3?\s+(?:-[A-Za-z]+\s+)*-c\b")
 HOOK_DECISION_LITERAL_RE = re.compile(
-    r"""["'](?:decision|permissionDecision)["']\s*:\s*["']([A-Za-z0-9_-]+)["']"""
+    r'["\'](?:decision|permissionDecision)["\']\s*:\s*["\']([A-Za-z0-9_-]+)["\']'
 )
+URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 HOOK_MATCHER_RETIRED_RE = re.compile(
     r"\b(?:view_file|write_to_file|replace_file_content|multi_replace_file_content|multi_edit|run_terminal_command)\b"
 )
@@ -431,7 +432,7 @@ class Finding:
     line: int | None = None
     suggestion: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize finding into a JSON-compatible dictionary.
 
         Returns:
@@ -457,7 +458,7 @@ class FileMetric:
     estimated_tokens: int
     trigger: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Serialize metric into a JSON-compatible dictionary.
 
         Returns:
@@ -541,7 +542,7 @@ class HygieneReport:
             return len(self.findings) == 0
         return self.error_count == 0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         """Convert report to a JSON-serializable dictionary.
 
         Returns:
@@ -928,7 +929,38 @@ def parse_frontmatter(text: str) -> ParsedFrontmatter:
     )
 
 
-def _as_bool(raw: Mapping[str, Any], key: str, default: bool) -> bool:
+def _as_str_object_dict(val: object) -> dict[str, object] | None:
+    """Narrow an arbitrary object to ``dict[str, object]`` when all keys are strings.
+
+    Args:
+        val: Arbitrary parsed JSON/TOML value.
+
+    Returns:
+        String-keyed dictionary copy, or ``None`` if ``val`` is not a string-keyed dict.
+    """
+    if not isinstance(val, dict):
+        return None
+    raw_map = cast("dict[object, object]", val)
+    if not all(isinstance(k, str) for k in raw_map):
+        return None
+    return {str(k): v for k, v in raw_map.items()}
+
+
+def _as_object_list(val: object) -> list[object] | None:
+    """Narrow an arbitrary object to ``list[object]`` when ``val`` is a list.
+
+    Args:
+        val: Arbitrary parsed JSON/TOML value.
+
+    Returns:
+        Typed list of objects, or ``None`` if ``val`` is not a list.
+    """
+    if not isinstance(val, list):
+        return None
+    return cast("list[object]", val)
+
+
+def _as_bool(raw: Mapping[str, object], key: str, default: bool) -> bool:
     """Extract a validated boolean setting from a TOML mapping.
 
     Args:
@@ -951,7 +983,7 @@ def _as_bool(raw: Mapping[str, Any], key: str, default: bool) -> bool:
     return val
 
 
-def _as_positive_int(raw: Mapping[str, Any], key: str, default: int) -> int:
+def _as_positive_int(raw: Mapping[str, object], key: str, default: int) -> int:
     """Extract a validated positive integer setting from a TOML mapping.
 
     Args:
@@ -974,7 +1006,7 @@ def _as_positive_int(raw: Mapping[str, Any], key: str, default: int) -> int:
     return val
 
 
-def _as_str_tuple(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
+def _as_str_tuple(raw: Mapping[str, object], key: str) -> tuple[str, ...]:
     """Extract a validated tuple of strings from a TOML mapping.
 
     Args:
@@ -989,11 +1021,11 @@ def _as_str_tuple(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
     """
     if key not in raw:
         return ()
-    val = raw[key]
-    if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
+    items = _as_object_list(raw[key])
+    if items is None or not all(isinstance(item, str) for item in items):
         msg = f"[tool.agentic-hygiene].{key} must be a list of strings."
         raise ValueError(msg)
-    return tuple(val)
+    return tuple(item for item in items if isinstance(item, str))
 
 
 def load_config(
@@ -1012,14 +1044,14 @@ def load_config(
     Raises:
         ValueError: If configuration values are invalid.
     """
-    raw: dict[str, Any] = {}
+    raw: dict[str, object] = {}
     pyproject = repo_root / "pyproject.toml"
     if pyproject.is_file():
-        parsed = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-        tool_tbl = parsed.get("tool", {})
-        if isinstance(tool_tbl, dict):
-            hygiene_tbl = tool_tbl.get("agentic-hygiene", {})
-            if isinstance(hygiene_tbl, dict):
+        parsed: dict[str, object] = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        tool_tbl = _as_str_object_dict(parsed.get("tool"))
+        if tool_tbl is not None:
+            hygiene_tbl = _as_str_object_dict(tool_tbl.get("agentic-hygiene"))
+            if hygiene_tbl is not None:
                 raw = hygiene_tbl
 
     default_profile = (
@@ -1032,12 +1064,14 @@ def load_config(
         msg = f"Invalid [tool.agentic-hygiene].profile {raw_profile!r}; expected 'repo' or 'plugin'."
         raise ValueError(msg) from exc
 
-    raw_scope = (
+    raw_scope: list[object] | None = (
         list(scope_override)
         if scope_override is not None
-        else raw.get("scan_scope", [ScanScope.ROOT.value, ScanScope.RULES.value])
+        else _as_object_list(
+            raw.get("scan_scope", [ScanScope.ROOT.value, ScanScope.RULES.value])
+        )
     )
-    if not isinstance(raw_scope, list) or not raw_scope:
+    if raw_scope is None or not raw_scope:
         msg = "[tool.agentic-hygiene].scan_scope must be a non-empty list."
         raise ValueError(msg)
 
@@ -1282,7 +1316,9 @@ def _load_pixi_tasks(repo_root: Path) -> set[str]:
     pixi_toml = repo_root / "pixi.toml"
     if pixi_toml.is_file():
         try:
-            data = tomllib.loads(pixi_toml.read_text(encoding="utf-8"))
+            data: dict[str, object] = tomllib.loads(
+                pixi_toml.read_text(encoding="utf-8")
+            )
         except OSError, tomllib.TOMLDecodeError:
             data = {}
         _collect_pixi_tasks_from_table(data, tasks)
@@ -1290,19 +1326,21 @@ def _load_pixi_tasks(repo_root: Path) -> set[str]:
     pyproject = repo_root / "pyproject.toml"
     if pyproject.is_file():
         try:
-            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+            py_data: dict[str, object] = tomllib.loads(
+                pyproject.read_text(encoding="utf-8")
+            )
         except OSError, tomllib.TOMLDecodeError:
-            data = {}
-        tool_tbl = data.get("tool", {})
-        if isinstance(tool_tbl, dict):
-            pixi_tbl = tool_tbl.get("pixi", {})
-            if isinstance(pixi_tbl, dict):
+            py_data = {}
+        tool_tbl = _as_str_object_dict(py_data.get("tool"))
+        if tool_tbl is not None:
+            pixi_tbl = _as_str_object_dict(tool_tbl.get("pixi"))
+            if pixi_tbl is not None:
                 _collect_pixi_tasks_from_table(pixi_tbl, tasks)
     return tasks
 
 
 def _collect_pixi_tasks_from_table(
-    table: Mapping[str, Any],
+    table: Mapping[str, object],
     dest: set[str],
 ) -> None:
     """Extract task names and declared dependency CLI names from a Pixi manifest table.
@@ -1319,18 +1357,19 @@ def _collect_pixi_tasks_from_table(
         "build-dependencies",
     )
     for section in dep_keys:
-        sub = table.get(section)
-        if isinstance(sub, dict):
-            dest.update(k for k in sub if isinstance(k, str))
-    features = table.get("feature")
-    if isinstance(features, dict):
-        for feat_cfg in features.values():
-            if not isinstance(feat_cfg, dict):
+        sub = _as_str_object_dict(table.get(section))
+        if sub is not None:
+            dest.update(sub.keys())
+    features = _as_str_object_dict(table.get("feature"))
+    if features is not None:
+        for feat_raw in features.values():
+            feat_cfg = _as_str_object_dict(feat_raw)
+            if feat_cfg is None:
                 continue
             for section in dep_keys:
-                sub = feat_cfg.get(section)
-                if isinstance(sub, dict):
-                    dest.update(k for k in sub if isinstance(k, str))
+                sub = _as_str_object_dict(feat_cfg.get(section))
+                if sub is not None:
+                    dest.update(sub.keys())
 
 
 def _is_checkable_repo_path(candidate: str) -> bool:
@@ -1413,9 +1452,10 @@ def _check_links_and_inline_paths_on_line(
         file_parent: Parent directory of the inspected file.
         ctx: Shared audit context.
     """
-    for link_match in MARKDOWN_LINK_RE.finditer(line):
+    line_without_code = INLINE_CODE_RE.sub("", line)
+    for link_match in MARKDOWN_LINK_RE.finditer(line_without_code):
         target = link_match.group(2).strip()
-        if target.startswith(("http://", "https://", "mailto:", "ftp://", "#")):
+        if URI_SCHEME_RE.match(target) or target.startswith(("mailto:", "#")):
             continue
         resolved = (file_parent / target).resolve()
         target_rel = _rel_posix(resolved, ctx.repo_root)
@@ -2398,7 +2438,7 @@ def _validate_hooks_file(
     )
 
     try:
-        data = json.loads(text)
+        raw_json = cast("object", json.loads(text))
     except json.JSONDecodeError as exc:
         ctx.findings.append(
             Finding(
@@ -2411,7 +2451,8 @@ def _validate_hooks_file(
         )
         return
 
-    if not isinstance(data, dict):
+    data = _as_str_object_dict(raw_json)
+    if data is None:
         ctx.findings.append(
             Finding(
                 code=HygieneCode.HOK001,
@@ -2422,8 +2463,9 @@ def _validate_hooks_file(
         )
         return
 
-    for group_name, group_cfg in data.items():
-        if not isinstance(group_cfg, dict):
+    for group_name, group_raw in data.items():
+        group_cfg = _as_str_object_dict(group_raw)
+        if group_cfg is None:
             ctx.findings.append(
                 Finding(
                     code=HygieneCode.HOK001,
@@ -2438,7 +2480,7 @@ def _validate_hooks_file(
 
 def _validate_hook_group(
     group_name: str,
-    group_cfg: Mapping[str, Any],
+    group_cfg: Mapping[str, object],
     hooks_file: Path,
     ctx: _AuditContext,
 ) -> None:
@@ -2477,7 +2519,8 @@ def _validate_hook_group(
         if event_key in TOOL_HOOK_EVENTS:
             _validate_tool_event_entries(event_key, event_val, hooks_file, ctx)
         elif event_key in FLAT_HOOK_EVENTS:
-            if not isinstance(event_val, list):
+            flat_handlers = _as_object_list(event_val)
+            if flat_handlers is None:
                 ctx.findings.append(
                     Finding(
                         code=HygieneCode.HOK004,
@@ -2487,7 +2530,7 @@ def _validate_hook_group(
                     )
                 )
                 continue
-            for handler in event_val:
+            for handler in flat_handlers:
                 _validate_hook_handler(handler, event_key, hooks_file, ctx)
 
 
@@ -2506,7 +2549,8 @@ def _validate_tool_event_entries(
         ctx: Shared audit context.
     """
     rel_path = _rel_posix(hooks_file, ctx.repo_root)
-    if not isinstance(event_val, list):
+    entries = _as_object_list(event_val)
+    if entries is None:
         ctx.findings.append(
             Finding(
                 code=HygieneCode.HOK003,
@@ -2517,8 +2561,9 @@ def _validate_tool_event_entries(
         )
         return
 
-    for item in event_val:
-        if not isinstance(item, dict) or "matcher" not in item or "hooks" not in item:
+    for raw_item in entries:
+        item = _as_str_object_dict(raw_item)
+        if item is None or "matcher" not in item or "hooks" not in item:
             ctx.findings.append(
                 Finding(
                     code=HygieneCode.HOK003,
@@ -2564,8 +2609,8 @@ def _validate_tool_event_entries(
                     )
                 )
 
-        handlers = item["hooks"]
-        if not isinstance(handlers, list):
+        handlers = _as_object_list(item["hooks"])
+        if handlers is None:
             ctx.findings.append(
                 Finding(
                     code=HygieneCode.HOK003,
@@ -2580,7 +2625,7 @@ def _validate_tool_event_entries(
 
 
 def _validate_hook_handler(
-    handler: object,
+    handler_raw: object,
     event_key: str,
     hooks_file: Path,
     ctx: _AuditContext,
@@ -2588,13 +2633,14 @@ def _validate_hook_handler(
     """Validate one hook handler object (``HOK004``-``HOK007``).
 
     Args:
-        handler: Parsed handler object.
+        handler_raw: Parsed handler object.
         event_key: Parent lifecycle event name.
         hooks_file: Path to the hooks manifest file.
         ctx: Shared audit context.
     """
     rel_path = _rel_posix(hooks_file, ctx.repo_root)
-    if not isinstance(handler, dict):
+    handler = _as_str_object_dict(handler_raw)
+    if handler is None:
         ctx.findings.append(
             Finding(
                 code=HygieneCode.HOK004,
@@ -2816,7 +2862,9 @@ def run_hygiene_check(
         if config is not None
         else load_config(resolved_root, scope_override=scope_override)
     )
-    pixi_tasks = _load_pixi_tasks(resolved_root) if active_config.check_tasks else set()
+    pixi_tasks: set[str] = (
+        _load_pixi_tasks(resolved_root) if active_config.check_tasks else set()
+    )
     ctx = _AuditContext(
         repo_root=resolved_root,
         config=active_config,
@@ -2913,6 +2961,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+class _CliArgs(argparse.Namespace):
+    """Typed argparse namespace for the agentic hygiene CLI."""
+
+    repo: Path
+    output_format: str
+    strict: bool
+    scope: list[str] | None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute the agentic hygiene CLI.
 
@@ -2923,7 +2980,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         Process exit code (0 on pass, 1 on failure or invalid config).
     """
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(argv, namespace=_CliArgs())
     try:
         report = run_hygiene_check(
             args.repo,

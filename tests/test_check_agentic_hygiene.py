@@ -766,3 +766,24 @@ def test_plugin_profile_honors_target_root_bytes_warning(tmp_path: Path) -> None
     hard_fail = run_hygiene_check(tmp_path, strict=False)
     assert hard_fail.passed is False
     assert hard_fail.error_count == 1
+
+
+@pytest.mark.unit
+def test_rul008_allows_rfc3986_uri_schemes_and_backticked_markdown_links(
+    tmp_path: Path,
+) -> None:
+    """RUL008 exempts RFC 3986 URI schemes (`customization://`, `conversation://`, `file://`) and inline-code links."""
+    _write_clean_repo(
+        tmp_path,
+        agents_body=(
+            "# Demo\n\n"
+            "- Deep link: [halos-sys-dojo](customization://halos-sys-dojo) and "
+            "[thread](conversation://abc-123) and [local](file:///tmp/demo).\n"
+            "- Inline code example: `[halos-sys-dojo](customization://halos-sys-dojo)` "
+            "and `[example](nonexistent/example.md)`.\n"
+            "- Rules: `python.md`.\n"
+        ),
+    )
+
+    report = run_hygiene_check(tmp_path, strict=True)
+    assert report.passed, report.format_text()
