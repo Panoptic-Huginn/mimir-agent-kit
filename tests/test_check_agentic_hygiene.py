@@ -9,6 +9,7 @@ import pytest
 from scripts.ci.check_agentic_hygiene import (
     HygieneCode,
     Profile,
+    ScanScope,
     Severity,
     main,
     parse_frontmatter,
@@ -74,16 +75,34 @@ def _write_clean_repo(
 
 @pytest.mark.unit
 def test_live_mimir_repository_passes_strict_and_fast() -> None:
-    """Current mimir-agent-kit repository passes strict hygiene in well under 100 ms."""
-    start = time.perf_counter()
+    """Current mimir-agent-kit repository passes strict hygiene cleanly and within CI budgets."""
+    fast_start = time.perf_counter()
+    fast_report = run_hygiene_check(
+        REPO_ROOT,
+        strict=True,
+        scope_override=(ScanScope.ROOT.value, ScanScope.RULES.value),
+    )
+    fast_elapsed_ms = (time.perf_counter() - fast_start) * 1000.0
+
+    assert fast_report.passed, fast_report.format_text()
+    assert fast_report.profile is Profile.PLUGIN
+    assert fast_report.error_count == 0
+    assert fast_report.warning_count == 0
+    assert fast_elapsed_ms < 100.0, (
+        f"Root+rules hygiene check took {fast_elapsed_ms:.2f} ms (>= 100 ms)"
+    )
+
+    full_start = time.perf_counter()
     report = run_hygiene_check(REPO_ROOT, strict=True)
-    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    full_elapsed_ms = (time.perf_counter() - full_start) * 1000.0
 
     assert report.passed, report.format_text()
     assert report.profile is Profile.PLUGIN
     assert report.error_count == 0
     assert report.warning_count == 0
-    assert elapsed_ms < 100.0, f"Hygiene check took {elapsed_ms:.2f} ms (>= 100 ms)"
+    assert full_elapsed_ms < 1000.0, (
+        f"Full 5-scope hygiene check took {full_elapsed_ms:.2f} ms (>= 1000 ms)"
+    )
 
 
 @pytest.mark.unit
