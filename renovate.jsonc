@@ -25,6 +25,11 @@
   //    (-> `config:recommended` -> `:dependencyDashboard`). Do NOT set
   //    `dependencyDashboard` explicitly: the hosted Renovate app and Renovate CLIs
   //    differ on boolean vs. object schema (see #23 / SUP004).
+  // 4. `config:best-practices` (-> `:ignoreModulesAndTests`) ignores `**/examples/**`
+  //    globally so curated skill templates do not churn. Only `pep621` carves out
+  //    `skills/marimo-pro/examples/` (the sole committed lockfile under `skills/`),
+  //    with routine updates disabled so only `vulnerabilityAlerts` patches CVEs in
+  //    `skills/marimo-pro/examples/uv.lock`.
   "description": "Renovate configuration for mimir-agent-kit",
   "extends": [
     "config:best-practices",
@@ -42,6 +47,23 @@
     "enabled": true
   },
   "pre-commit": {
+    "enabled": true
+  },
+  "pep621": {
+    "ignorePaths": [
+      "**/node_modules/**",
+      "**/bower_components/**",
+      "**/vendor/**",
+      "**/__tests__/**",
+      "**/test/**",
+      "**/tests/**",
+      "**/__fixtures__/**",
+      "**/.mise/locks/**",
+      "**/.config/mise/locks/**",
+      "skills/!(marimo-pro)/examples/**"
+    ]
+  },
+  "vulnerabilityAlerts": {
     "enabled": true
   },
   "lockFileMaintenance": {
@@ -242,6 +264,16 @@
       ],
       "groupName": "pixi and python dependencies",
       "groupSlug": "pixi-python-dependencies"
+    },
+    {
+      "description": "Disable routine updates and lockfile maintenance for skills/marimo-pro/examples/ so only vulnerabilityAlerts patches CVEs in its uv.lock without altering curated template bounds",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchFileNames": [
+        "skills/marimo-pro/examples/**"
+      ],
+      "enabled": false
     }
   ]
 }

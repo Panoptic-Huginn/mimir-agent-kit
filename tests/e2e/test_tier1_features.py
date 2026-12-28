@@ -1022,6 +1022,11 @@ def test_f11_renovate_config_present_valid_and_dependabot_absent() -> None:
     assert renovate_data.get("pixi") == {"enabled": True}
     assert renovate_data.get("pre-commit") == {"enabled": True}
     assert renovate_data.get("minimumReleaseAge") == "7 days"
+    assert renovate_data.get("vulnerabilityAlerts") == {"enabled": True}
+    pep621_ignore = renovate_data.get("pep621", {}).get("ignorePaths", [])
+    assert "**/examples/**" not in pep621_ignore
+    assert "**/__tests__/**" in pep621_ignore
+    assert "skills/!(marimo-pro)/examples/**" in pep621_ignore
     assert renovate_data.get("lockFileMaintenance") == {
         "enabled": True,
         "minimumReleaseAge": None,
@@ -1031,6 +1036,17 @@ def test_f11_renovate_config_present_valid_and_dependabot_absent() -> None:
     assert "config:best-practices" in extends
     assert "helpers:pinGitHubActionDigestsToSemver" in extends
     pkg_rules = renovate_data.get("packageRules", [])
+    marimo_example_rules = [
+        r
+        for r in pkg_rules
+        if "pep621" in r.get("matchManagers", [])
+        and "skills/marimo-pro/examples/**" in r.get("matchFileNames", [])
+    ]
+    assert len(marimo_example_rules) == 1
+    assert marimo_example_rules[0].get("enabled") is False
+    assert pkg_rules[-1] is marimo_example_rules[0], (
+        "Security-only disable rule for skills/marimo-pro/examples/** must remain trailing in packageRules"
+    )
     abandonment_rules = [
         r
         for r in pkg_rules
