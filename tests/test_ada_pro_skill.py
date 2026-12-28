@@ -670,6 +670,30 @@ class _OfflineVerifyOptions:
     allow_setarch: bool = True
     fail_gpr: str = ""
     emit_runner_bin: bool = True
+    tmpdir_trailing_slash: bool = False
+
+
+def _assert_cleaned_under_tmpdir(recorded_path: str, tmp_root: Path) -> None:
+    """Assert a staged path ran under ``tmp_root`` (symlink-safe) and was removed on EXIT.
+
+    Args:
+        recorded_path: Filesystem path recorded by the fake shim during script execution.
+        tmp_root: Isolated ``TMPDIR`` root passed to ``verify_ada_pro.sh``.
+    """
+    assert recorded_path, "Expected non-empty path recorded under TMPDIR"
+    assert "//" not in recorded_path, (
+        f"Double slash detected in TMPDIR-derived path: {recorded_path}"
+    )
+    recorded = Path(recorded_path)
+    assert recorded.resolve().is_relative_to(tmp_root.resolve()), (
+        f"Path {recorded_path!r} escaped isolated TMPDIR {str(tmp_root)!r}"
+    )
+    assert not recorded.exists(), (
+        f"Staged artifact survived verify_ada_pro.sh EXIT cleanup: {recorded_path}"
+    )
+    assert list(tmp_root.iterdir()) == [], (
+        "verify_ada_pro.sh leaked temporary files after EXIT cleanup"
+    )
 
 
 def _run_verify_script_offline(
@@ -705,6 +729,7 @@ def _run_verify_script_offline(
             allow_setarch=opts.allow_setarch,
         )
 
+    tmpdir_env = f"{tmp_root}{os.sep}" if opts.tmpdir_trailing_slash else str(tmp_root)
     env: dict[str, str] = {
         "HOME": str(fake_home),
         "PATH": os.pathsep.join((
@@ -713,7 +738,7 @@ def _run_verify_script_offline(
             "/usr/bin",
             "/bin",
         )),
-        "TMPDIR": str(tmp_root),
+        "TMPDIR": tmpdir_env,
         "FAKE_ALR_LOG": str(log_path),
     }
     if opts.fail_gpr:
@@ -1455,9 +1480,6 @@ def test_verify_ada_pro_scopes_gnatformat_and_excludes_external_deps_offline(
     )
     for marker in EXPECTED_VERIFY_STEP_MARKERS:
         assert marker in proc.stdout, f"Missing {marker!r} in stdout:\n{proc.stdout}"
-    assert list(tmp_root.iterdir()) == [], (
-        "verify_ada_pro.sh leaked temporary files after EXIT cleanup"
-    )
 
     fmt_events = [event for event in events if event["kind"] == "gnatformat"]
     assert len(fmt_events) == 2, f"Expected 2 gnatformat calls, got {fmt_events}"
@@ -1466,6 +1488,7 @@ def test_verify_ada_pro_scopes_gnatformat_and_excludes_external_deps_offline(
         "clean_hub_tests.gpr",
     ]
     for event in fmt_events:
+        _assert_cleaned_under_tmpdir(event["cwd"], tmp_root)
         assert event["has_aunit_dep"] is True
         assert event["args"] == ["-P", event["gpr"], "--no-subprojects", "--check"]
         assert "-U" not in event["args"]
@@ -1473,17 +1496,20 @@ def test_verify_ada_pro_scopes_gnatformat_and_excludes_external_deps_offline(
 
     # Confirm first-party formatting defects in root and tests/ still fail Step [1/5].
     for failing_gpr in ("clean_hub.gpr", "clean_hub_tests.gpr"):
-        fail_proc, _, fail_tmp = _run_verify_script_offline(
+        fail_proc, fail_events, fail_tmp = _run_verify_script_offline(
             tmp_path / f"fail_{failing_gpr}",
             crate_dir,
-            _OfflineVerifyOptions(fail_gpr=failing_gpr),
+            _OfflineVerifyOptions(fail_gpr=failing_gpr, tmpdir_trailing_slash=True),
         )
         assert fail_proc.returncode != 0, (
             f"Expected Step [1/5] failure when {failing_gpr} has formatting defects"
         )
         assert "==> [1/5]" in fail_proc.stdout
         assert "==> [2/5]" not in fail_proc.stdout
-        assert list(fail_tmp.iterdir()) == []
+        _assert_cleaned_under_tmpdir(
+            next(ev["cwd"] for ev in fail_events if ev["kind"] == "gnatformat"),
+            fail_tmp,
+        )
 
 
 @pytest.mark.regression
@@ -1495,12 +1521,15 @@ def test_verify_ada_pro_step4_linux_sanitizer_guards_offline(tmp_path: Path) -> 
     linux_proc, linux_events, linux_tmp = _run_verify_script_offline(
         tmp_path / "linux_full",
         crate_dir,
-        _OfflineVerifyOptions(fake_os=("Linux", "x86_64"), allow_setarch=True),
+        _OfflineVerifyOptions(
+            fake_os=("Linux", "x86_64"),
+            allow_setarch=True,
+            tmpdir_trailing_slash=True,
+        ),
     )
     assert linux_proc.returncode == 0, (
         f"Simulated Linux run failed:\n{linux_proc.stdout}\n{linux_proc.stderr}"
     )
-    assert list(linux_tmp.iterdir()) == []
 
     runners = [ev for ev in linux_events if ev["kind"] == "sanitizer_runner"]
     assert len(runners) == 2
@@ -1509,7 +1538,11 @@ def test_verify_ada_pro_step4_linux_sanitizer_guards_offline(tmp_path: Path) -> 
     assert "fast_unwind_on_malloc=0" in asan_run["asan_options"]
     assert "halt_on_error=1" in asan_run["asan_options"]
     assert "print_suppressions=0" in asan_run["lsan_options"]
-    assert asan_run["lsan_supp_path"].startswith(str(linux_tmp))
+    _assert_cleaned_under_tmpdir(asan_run["lsan_supp_path"], linux_tmp)
+    _assert_cleaned_under_tmpdir(
+        next(ev["cwd"] for ev in linux_events if ev["kind"] == "gnatformat"),
+        linux_tmp,
+    )
     assert tuple(asan_run["lsan_supp_rules"]) == EXPECTED_LSAN_SUPPRESSION_RULES
     assert "halt_on_error=1" in tsan_run["tsan_options"]
     assert "second_deadlock_stack=1" in tsan_run["tsan_options"]
@@ -1533,7 +1566,10 @@ def test_verify_ada_pro_step4_linux_sanitizer_guards_offline(tmp_path: Path) -> 
         ),
     )
     assert fb_proc.returncode == 0, f"Fallback run failed:\n{fb_proc.stderr}"
-    assert list(fb_tmp.iterdir()) == []
+    _assert_cleaned_under_tmpdir(
+        next(ev["cwd"] for ev in fb_events if ev["kind"] == "run_skip_build"),
+        fb_tmp,
+    )
     assert any(
         ev["kind"] == "setarch"
         and ev["args"][:4] == ["x86_64", "-R", "alr", "--non-interactive"]
@@ -1555,20 +1591,23 @@ def test_verify_ada_pro_step4_setarch_fallback_and_darwin_offline(
         _OfflineVerifyOptions(fake_os=("Linux", "x86_64"), allow_setarch=False),
     )
     assert no_sa_proc.returncode == 0, f"No-setarch run failed:\n{no_sa_proc.stderr}"
-    assert list(no_sa_tmp.iterdir()) == []
     no_sa_runners = [ev for ev in no_sa_events if ev["kind"] == "sanitizer_runner"]
     assert len(no_sa_runners) == 2
+    _assert_cleaned_under_tmpdir(no_sa_runners[0]["cwd"], no_sa_tmp)
     assert "halt_on_error=1" in no_sa_runners[1]["tsan_options"]
 
     darwin_proc, darwin_events, darwin_tmp = _run_verify_script_offline(
         tmp_path / "darwin",
         crate_dir,
-        _OfflineVerifyOptions(fake_os=("Darwin", "arm64")),
+        _OfflineVerifyOptions(
+            fake_os=("Darwin", "arm64"),
+            tmpdir_trailing_slash=True,
+        ),
     )
     assert darwin_proc.returncode == 0, f"Darwin run failed:\n{darwin_proc.stderr}"
-    assert list(darwin_tmp.iterdir()) == []
     darwin_runners = [ev for ev in darwin_events if ev["kind"] == "sanitizer_runner"]
     assert len(darwin_runners) == 1
+    _assert_cleaned_under_tmpdir(darwin_runners[0]["cwd"], darwin_tmp)
     assert "detect_leaks=0" in darwin_runners[0]["asan_options"]
     assert "detect_leaks=1" not in darwin_runners[0]["asan_options"]
     assert not darwin_runners[0]["lsan_options"]

@@ -100,7 +100,8 @@ resolve_python_runner() {
 
 resolve_python_runner
 
-TMP_DIR="$(mktemp -d)"
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_DIR="$(mktemp -d "${TMP_BASE%/}/verify_ada_pro.XXXXXXXXXX")"
 cleanup() {
     rm -rf "${TMP_DIR}"
 }
