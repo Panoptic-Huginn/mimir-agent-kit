@@ -33,7 +33,7 @@ qemu-execve-riscv64 = ">=11.0.0"
 [tasks]
 check = { cmd = "cargo check --workspace --all-targets", description = "Typecheck all workspace crates" }
 test = { cmd = "cargo nextest run --workspace --all-targets", description = "Run test suite via cargo-nextest" }
-test-miri = { cmd = "cargo miri test --workspace", description = "Run tests under Miri interpreter for UB detection" }
+test-miri = { cmd = "MIRIFLAGS='-Zmiri-tree-borrows -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check' cargo +nightly miri test --workspace", description = "Run tests under nightly Miri (Tree Borrows + Strict Provenance) for UB detection" }
 clippy = { cmd = "cargo clippy --workspace --all-targets -- -D warnings", description = "Enforce strict Clippy lints" }
 fmt = { cmd = "cargo fmt --all -- --check", description = "Verify code formatting against rustfmt.toml" }
 fmt-fix = { cmd = "cargo fmt --all", description = "Automatically format all code" }

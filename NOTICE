@@ -29,11 +29,26 @@ Apache-2.0 licensed project:
          - Real-world findings incorporating patterns documented in
            https://github.com/google/rust-crate-audits.
    - Modification Notice (Apache-2.0 Section 4(b)):
-     * The upstream source documents are preserved bit-for-bit verbatim under
-       skills/avoiding-unsafe-rust/references/upstream-skill.md,
-       skills/unsafe-rust-review/references/upstream-skill.md, and
-       skills/unsafe-rust-review/references/upstream-readme.md.
-     * Panoptic-Huginn added < 24 KB Google Antigravity SKILL.md entrypoint
-       shims and UPSTREAM.md provenance manifests to satisfy Antigravity
-       platform file-size limits and kebab-case skill naming rules. See each
-       skill's UPSTREAM.md for exact SHA-256 digests and modification records.
+     * PR #1 Verbatim Preservation (git commit d3a51ae): The original
+       bit-for-bit unmodified upstream documents (avoiding_unsafe_rust/SKILL.md,
+       unsafe_rust_review/SKILL.md, and unsafe_rust_review/README.md) were
+       preserved verbatim in git history at commit d3a51ae under kebab-case
+       skill directories (skills/avoiding-unsafe-rust/ and
+       skills/unsafe-rust-review/) behind < 24 KB Antigravity SKILL.md shims
+       and UPSTREAM.md provenance manifests.
+     * PR #2 Modular Sharding & Cited Adaptations: Replaced the temporary shims
+       and monolithic upstream-skill.md copies with modular < 24 KB
+       progressive-disclosure Markdown shards (SKILL.md + references/*.md),
+       repaired GFM table/anchor/list formatting defects, added cited Rust
+       1.93-1.101 stdlib and vetted-crate guidance in
+       skills/avoiding-unsafe-rust/, and added a segregated Phase B
+       dynamic/formal verification companion
+       (skills/unsafe-rust-review/references/verification-and-tooling.md) while
+       preserving 100% of upstream [area.slug] rule IDs, [evidence.axioms], and
+       [rej.miri-passes].
+     * Prominent Apache-2.0 Section 4(b) modification headers appear on every
+       modified upstream-derived file (SKILL.md and sharded references/*.md),
+       while skills/unsafe-rust-review/references/upstream-readme.md remains
+       preserved bit-for-bit verbatim. See each skill's UPSTREAM.md for exact
+       SHA-256 digests, sharding maps, primary citations, and modification
+       records.

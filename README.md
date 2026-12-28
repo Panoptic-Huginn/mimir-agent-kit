@@ -2,7 +2,7 @@
 
 Custom **Google Antigravity** engineering plugin, skill suite, GitHub Flow lifecycle rules, and portable research Model Context Protocol (MCP) bundle shared across **Ubuntu Linux 24.04**, **macOS**, and **Cloud Remote Projects (`remote-agents`)**.
 
-Named after **Mimir** (Norse keeper of the well of wisdom and advisor to Odin, complementing `Panoptic-Huginn` and `heimdall-astro`), this repository contains **exclusively custom first-party customizations**—zero duplicated Google Marketplace or Data Cloud skills and **zero plaintext secrets**.
+Named after **Mimir** (Norse keeper of the well of wisdom and advisor to Odin, complementing `Panoptic-Huginn` and `heimdall-astro`), this repository bundles **custom first-party customizations plus Apache-2.0 upstream-adapted skills** (see [`NOTICE`](./NOTICE))—zero duplicated Google Marketplace or Data Cloud skills and **zero plaintext secrets**.
 
 ---
 
@@ -46,6 +46,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | `ada-pro` | Idiomatic ISO Ada 2022 + 2025 Amd. 1 (`GNAT FSF` `gnat-16.1.0-1+` Linux / `gnat-16.2.0-pre0+` macOS `27.0+`, `Alire 2.1.1+`, `gnatformat`, 4-tier GNAT/ACAA/Ada-2022/AQ&S style, `Limited_Controlled` RAII, `Subpools` arenas, `Ada.Containers`, `AUnit 26+`, `GNAT.Debug_Pools`, ASan/UBSan/TSan, C23 ABI) | `examples/{alire.toml,halos_telemetry_hub.gpr,gnat*.adc,src/,tests/}`, `references/`, `scripts/{audit_ada_quality.py,verify_ada_pro.sh}` |
 | `ada-spark-pro` | Formally verified SPARK 2014 & Ada 2022 (`v2`: ACAA Ada 2022 LRM/AARM + AdaCore SPARK 2014 RM/UG, `GNAT FSF` `gnat-16.1.0-1+` Linux/ELF & `gnat-16.2.0-pre0+` macOS `27.0+`, `GNATprove >= 16.2.0` / `gnatprove-16.2.0-1+` Silver/Gold proofs, `SPARKlib`, `Alire 2.1.1+`, Jorvik real-time tasks, MMIO, C23/C++23 ABI) | `examples/{alire.toml,halos_spark_safety.gpr,gnat.adc,src/}`, `references/`, `scripts/{audit_spark_proofs.py,verify_spark_ada.sh}` |
+| `avoiding-unsafe-rust` | Eliminating and minimizing `unsafe` Rust via safe `core`/`std` APIs (Rust 1.93–1.101 `MaybeUninit` slices, `SyncView`, `DropGuard`, `Allocator`), vetted crates (`zerocopy`, `bytemuck`, `rustix`, `memmap2`, `smallvec`, `qcell`, `slotmap`, `yoke`), C-ABI FFI hygiene, concurrency, and env-mutation safety *(adapted from Apache-2.0 `google/rust-skills`)* | `UPSTREAM.md`, `references/{ffi-os-and-memory-layout.md,std-concurrency-and-env.md}` |
 | `c-pro` | Deterministic ISO C23 (`-std=c23`), LLVM Clang 23.1+ / Apple Clang 21.0+, NVIDIA Halos real-time safety kernels, CERT C / MISRA C | `examples/.clang-format`, `examples/.clang-tidy` |
 | `cmake-pro` | Modern CMake 4.5+ target-based `cmake/` modules, `pixi` + `conda-forge`, `FILE_SETs`, CPS & SPDX SBOM, ISA/SIMD probes, `CMakePresets.json` v11, `gersemi` | `examples/{pixi.toml,CMakePresets.json,CMakeLists.txt,.gersemirc,.pre-commit-config.yaml}`, `references/` |
 | `cpp-pro` | High-performance ISO C++23 (`LLVM/Clang 23.1.5`), Google Style + HFT/Embedded/Robotics, `pixi`, `<cstdint>`, `std::expected` & `<print>`, tiered coroutines, Abseil, Crubit, GTest/GBench | `examples/{pixi.toml,.clang-format,.clang-tidy,.pre-commit-config.yaml}`, `references/` |
@@ -57,7 +58,8 @@ flowchart TD
 | `marimo-pro` | Reactive marimo Python notebooks, `mo.ui` widgets, DAG execution, `mo.state`, and dual `pixi`/`uv` toolchains | `references/` |
 | `pdf-notebook-splitter` | Bookmark-aware PDF chunking and targeted section slicing under December 2026 Gemini Notebook (NotebookLM) word/size ceilings via `pixi run split-pdf` | `scripts/pdf_notebook_splitter.py` |
 | `python-pro` | Production Python 3.15 (3.14 floor, `uv`, `pixi`, Marimo default, `ruff`, `basedpyright` + `ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, Google overrides) | `examples/{pyproject.toml,pixi.toml,.pre-commit-config.yaml,ci.yml,pep723_script.py}`, `references/` |
-| `rust-pro` | Deterministic Rust 1.99.1+ (`std`, `no_std`, bare-metal), Pixi orchestration, NVIDIA Halos safety kernels, Google Rust Styleguide, RISC-V RVA23 | `examples/{pixi.toml,Cargo.toml,clippy.toml,rustfmt.toml}`, `references/` |
+| `rust-pro` | Deterministic Rust 1.99.1+ Edition 2024 (`std`, `no_std`, bare-metal), Pixi orchestration, NVIDIA Halos safety kernels, Google Rust Styleguide, RISC-V RVA23, two-step unsafe routing | `examples/{pixi.toml,Cargo.toml,clippy.toml,rustfmt.toml}`, `references/` |
+| `unsafe-rust-review` | Proof-obligation-based `# Safety` / `// SAFETY:` / `# Safety-usable invariant` soundness review grounded in the Rust Reference & `core`/`std` axioms (`[evidence.axioms]`, `[rej.miri-passes]`), plus segregated Phase B Miri/Kani/Verus verification companion *(adapted from Apache-2.0 `google/rust-skills`)* | `UPSTREAM.md`, `references/{conventions.md,safety-doc-criteria.md,comment-criteria-and-topics.md,reject-patterns-and-deps.md,references-and-hazards.md,verification-and-tooling.md,upstream-readme.md}` |
 
 > [!NOTE]
 > First-party Google skills (such as BigQuery, Dataflow, Dataproc/Spark, Cloud Databases, and `google-agents-cli-*`) are intentionally excluded from this repository. Install those per machine from **Customizations > Marketplace** inside Antigravity so Google updates them automatically.
@@ -65,9 +67,11 @@ flowchart TD
 ### 2. Rules (`rules/`) & Custom Subagents (`agents/`)
 
 - **`rules/AGENTS.md`** *(always-on)*: Always-on Git & GitHub governance mandate enforcing dual-owner routing (`jamielapointe` vs. `Panoptic-Huginn`), `github-mcp-server` remote operations, strict MCP Apps no-form anti-hallucination & autonomous `--refresh-live` hot-reload self-healing, `/github-flow-lifecycle` code-delivery gates vs. `/github-ops` control-plane routing, destructive-action human consent, and human-only PR merges.
+- **`rules/rust-safety.md`** *(glob-scoped: `*.rs`, `Cargo.toml`)*: Zero-idle-token Rust Edition 2024 safety guardrail enforcing the mandatory two-step unsafe gate (`/avoiding-unsafe-rust` first -> `/unsafe-rust-review` + `unsafe-rust-verifier` for every remaining `unsafe`), `unsafe_op_in_unsafe_fn` / Clippy unsafe lints, `# Safety` / `// SAFETY:` / `# Safety-usable invariant` contracts, `cargo clippy` + Miri (`-Zmiri-tree-borrows -Zmiri-strict-provenance`) / `cargo-careful` verification, general routing to `/rust-pro`, and strict `[evidence.axioms]` isolation from SPARK `gnatprove`.
 - **`rules/spark-safety.md`** *(glob-scoped: `*.ads`, `*.adb`, `*.gpr`, `alire.toml`, `gnat.adc`)*: Zero-idle-token mode-gated Ada 2022 & SPARK 2014 guardrail enforcing universal Ada 2022 invariants (`pragma Ada_2022;`, no `-gnatI`/`-gnatX0`, `Compiler'Local_Configuration_Pragmas`, `Convention => C` `C_bool` + `'Valid`, port-80 `http://www.ada-auth.org`), SPARK formal mode (`SPARK_Mode => On`, 4-arg `pragma Annotate`, `Potentially_Invalid`, zero-heap `Jorvik`/`Ravenscar` -> `/ada-spark-pro` + `spark-proof-verifier`), and idiomatic Ada 2022 mode (`-gnata -gnato13`, Hot/Cold error triad, `Limited_Controlled`/`Subpools` + `--  SAFETY:`, `GNAT.Debug_Pools`/ASan -> `/ada-pro` + `ada-idiom-verifier`).
 - **`agents/ada-idiom-verifier.md`** (`ada-idiom-verifier`, `subagent: true`, `model: inherit`): Read-only ISO Ada 2022 idiom, 4-tier style, RAII/Subpool, sanitizer, and ACAA standards compliance subagent (`read_file`, `run_command`, `search_web`, `send_message`) that runs `audit_ada_quality.py --strict` and `mktemp -d`-staged `alr` validation/AUnit/sanitizer checks in a clean context without modifying files.
 - **`agents/spark-proof-verifier.md`** (`spark-proof-verifier`, `subagent: true`, `model: inherit`): Read-only SPARK 2014 & Ada 2022 formal verification subagent (`read_file`, `run_command`, `search_web`, `send_message`) that runs `audit_spark_proofs.py` and `alr gnatprove` in a clean context to audit unproved VCs, vacuous preconditions, `SPARK_Mode => Off` boundaries, `pragma Annotate`/`pragma Assume` waivers, and ACAA LRM / AdaCore SPARK RM legality without modifying files.
+- **`agents/unsafe-rust-verifier.md`** (`unsafe-rust-verifier`, `subagent: true`, `model: inherit`): Read-only unsafe Rust soundness proof and avoidance subagent (`read_file`, `run_command`, `search_web`, `send_message`) executing mandatory Phase A static proof audits (`/unsafe-rust-review` + `/avoiding-unsafe-rust`) and optional `mktemp -d`-staged Phase B checks (`cargo clippy`, dual-pass Miri, `cargo-careful`, `cargo kani`) in a clean context without modifying files.
 
 ### 3. Portable Research & Developer MCP Suite (`mcp_config.json`)
 
@@ -175,7 +179,7 @@ Next, inspect `~/.gemini/config/mcp_config.json` and remove server entries that 
 
 ## Using `mimir-agent-kit` in Cloud `remote-agents`
 
-Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all 14 skills, `rules/` (`AGENTS.md` and glob-scoped `spark-safety.md`), and `agents/` (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) natively.
+Google Antigravity [Remote Agents](https://antigravity.google/docs/remote-agents) execute inside Google-managed cloud sandboxes attached to GitHub repositories rather than your laptop's `~/.gemini/config`. Because this repository ships `.agents/skills.json`, `.agents/rules.json`, and `.agents/agents.json` at its root, Remote Projects discover all **16 skills**, **3 rules** (`rules/AGENTS.md` plus glob-scoped `rust-safety.md` and `spark-safety.md`), and **3 read-only verifier subagents** (`ada-idiom-verifier.md`, `spark-proof-verifier.md`, and `unsafe-rust-verifier.md`) natively.
 
 ### Option A (Recommended): Native Multi-Repo Attachment in `Panoptic-Huginn`
 
@@ -197,7 +201,7 @@ git commit -m "chore(agents): attach mimir-agent-kit plugin submodule"
 
 ### Cloud Sandbox Notes & CLI Requirement
 
-- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **14 custom skills**, **`rules/`** (`AGENTS.md` and `spark-safety.md`), and **`agents/`** (`ada-idiom-verifier.md` and `spark-proof-verifier.md`) load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
+- **Cloud MCP & Connectors**: Local `stdio` MCP binaries and host filesystems (such as local Zotero/SQLite paths) do not run inside managed Remote Agent sandboxes. In Remote Projects, all **16 skills**, **3 rules** (`rules/AGENTS.md`, `rust-safety.md`, and `spark-safety.md`), and **3 custom subagents** (`ada-idiom-verifier.md`, `spark-proof-verifier.md`, and `unsafe-rust-verifier.md`) load automatically, while GitHub and Google Workspace access use Antigravity's native cloud account connectors (**Settings > Integrations / Accounts**) or `gh` CLI.
 - **CLI for `--remote-agent`**: Launching or attaching to Remote Agent sessions from a terminal (`agy --remote-agent`) is supported by current `agy` CLI releases; run `agy update` if `--remote-agent` is unavailable.
 
 ---
@@ -256,4 +260,4 @@ pixi run test -v
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](./LICENSE).
+Licensed under the [Apache License, Version 2.0](./LICENSE); see [`NOTICE`](./NOTICE) for third-party attributions and Apache-2.0 Section 4(b) modification notices.

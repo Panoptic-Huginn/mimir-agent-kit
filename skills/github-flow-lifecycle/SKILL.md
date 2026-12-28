@@ -29,6 +29,8 @@ This skill governs end-to-end software delivery whenever repository files are cr
 - **`/go-pro`**: Idiomatic Go 1.27.4+ (`pixi` `go-cgo >=1.27.4`, `gofmt`, `go vet`, `go fix -diff`, `go test -race`, Google Go Styleguide, `RISC-V RVA23`) systems and cloud network engineering.
 - **`/python-pro`**: Python 3.15 (3.14 floor) (`uv` and `pixi`), `ruff`, `basedpyright`/`ty`, `prek`, `pytest` 9+, `deptry`, `pip-audit`, and `rumdl`.
 - **`/rust-pro`**: Safety-critical Rust 1.99.1+ (`pixi`, `clippy`, `cargo fmt`, Google Rust Styleguide) systems software.
+- **`/avoiding-unsafe-rust`**: Eliminating and minimizing `unsafe` Rust via safe `core`/`std` APIs, vetted crates, and FFI/concurrency hygiene before authoring `unsafe`.
+- **`/unsafe-rust-review`**: Proof-obligation `# Safety` / `// SAFETY:` soundness review for unavoidable `unsafe` Rust boundaries grounded in the Rust Reference and `core`/`std` docs.
 - **`/cmake-pro`**: Modern CMake 4.5+ (`CMakePresets.json` v11, `cmake --workflow --preset`, `gersemi`) standards.
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`, `clang-tidy`, `clang-format`, CERT C / MISRA C, sanitizers) systems standards.
 - **`/cpp-pro`**: Modern C++23 (`clang-tidy`, `clang-format`, Google Test, Google Benchmark, sanitizers) standards.

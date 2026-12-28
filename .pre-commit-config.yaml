@@ -19,7 +19,7 @@ repos:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
       - id: end-of-file-fixer
-        exclude: '^skills/(?:avoiding-unsafe-rust|unsafe-rust-review)/references/upstream-(?:skill|readme)\.md$'
+        exclude: '^skills/unsafe-rust-review/references/upstream-readme\.md$'
       - id: check-yaml
       - id: check-toml
       - id: check-json
