@@ -8,6 +8,8 @@ from typing import Any
 
 import yaml
 
+from scripts.ci.check_agentic_hygiene import EVG003_TOOL_PIN_RE, parse_frontmatter
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MAX_PLUGIN_SKILL_BODY_BYTES = 24_000
@@ -112,20 +114,39 @@ def test_plugin_manifest_and_workspace_discovery_configs() -> None:
     assert rules_cfg == {"entries": [{"path": "rules"}]}
     assert agents_cfg == {"entries": [{"path": "agents"}]}
 
-    spark_rule_path = REPO_ROOT / "rules" / "spark-safety.md"
-    assert spark_rule_path.is_file(), "Missing rules/spark-safety.md"
-    spark_rule_raw = spark_rule_path.read_text(encoding="utf-8")
-    assert len(spark_rule_raw.encode("utf-8")) <= 3_000
-    spark_rule_fm, spark_rule_body = _split_frontmatter(spark_rule_raw)
-    assert spark_rule_fm.get("trigger") == "glob"
-    spark_rule_globs = spark_rule_fm.get("globs")
-    assert isinstance(spark_rule_globs, str)
-    assert bool(spark_rule_globs.strip())
-    assert spark_rule_body.startswith("# ")
+    for glob_rule_name in ("rust-safety.md", "spark-safety.md"):
+        rule_path = REPO_ROOT / "rules" / glob_rule_name
+        assert rule_path.is_file(), f"Missing rules/{glob_rule_name}"
+        rule_raw = rule_path.read_text(encoding="utf-8")
+        assert len(rule_raw.encode("utf-8")) <= 3_000, (
+            f"rules/{glob_rule_name} exceeds 3,000-byte budget"
+        )
+        rule_fm, rule_body = _split_frontmatter(rule_raw)
+        assert rule_fm.get("trigger") == "glob"
+        rule_globs = rule_fm.get("globs")
+        assert isinstance(rule_globs, str)
+        assert bool(rule_globs.strip())
+        parsed_fm = parse_frontmatter(rule_raw)
+        raw_globs = parsed_fm.raw_values.get("globs", "")
+        assert len(raw_globs) >= 2, (
+            f"rules/{glob_rule_name} globs must be a quoted YAML scalar, "
+            f"got {raw_globs!r}"
+        )
+        assert raw_globs[0] in {'"', "'"}, (
+            f"rules/{glob_rule_name} globs must start with a quote, got {raw_globs!r}"
+        )
+        assert raw_globs[-1] == raw_globs[0], (
+            f"rules/{glob_rule_name} globs must end with a matching quote, "
+            f"got {raw_globs!r}"
+        )
+        assert EVG003_TOOL_PIN_RE.search(rule_raw) is None, (
+            f"rules/{glob_rule_name} contains a volatile EVG003 tool pin"
+        )
+        assert rule_body.startswith("# ")
 
 
 def test_all_custom_skills_valid_and_within_plugin_byte_limit() -> None:
-    """Ensure all 14 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
+    """Ensure all 16 custom skills match directory names, stay under 24 KB body cap, and have valid links."""
     skills_dir = REPO_ROOT / "skills"
     discovered = {p.name for p in skills_dir.iterdir() if p.is_dir()}
     assert discovered == EXPECTED_SKILLS
@@ -161,6 +182,7 @@ def test_custom_plugin_subagents_valid_and_abstract_model_tier() -> None:
     assert {p.name for p in discovered} == {
         "ada-idiom-verifier.md",
         "spark-proof-verifier.md",
+        "unsafe-rust-verifier.md",
     }
 
     for agent_file in discovered:
@@ -177,7 +199,11 @@ def test_custom_plugin_subagents_valid_and_abstract_model_tier() -> None:
         )
         assert body.startswith("# ")
 
-    for verifier_name in ("ada-idiom-verifier", "spark-proof-verifier"):
+    for verifier_name in (
+        "ada-idiom-verifier",
+        "spark-proof-verifier",
+        "unsafe-rust-verifier",
+    ):
         verifier_fm, _ = _split_frontmatter(
             (agents_dir / f"{verifier_name}.md").read_text(encoding="utf-8")
         )

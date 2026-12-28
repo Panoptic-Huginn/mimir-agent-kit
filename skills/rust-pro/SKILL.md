@@ -6,8 +6,12 @@ metadata:
   publisher: jamielapointe
 ---
 
+# Safety-Critical Rust Systems Engineering (`/rust-pro`)
+
 ## Related Skills
 
+- **`/avoiding-unsafe-rust`** *(Step 1 — Unsafe Gate)*: Eliminate or minimize `unsafe` before authoring or reviewing it (safe `std` APIs, `zerocopy`/`rustix`/`memmap2`/`smallvec`, C-ABI hygiene, `Send`/`Sync`, env safety).
+- **`/unsafe-rust-review`** *(Step 2 — Unsafe Gate)*: Static proof review of `# Safety`, `// SAFETY:`, `// Safety invariant:`, and `# Safety-usable invariant` contracts grounded in the Rust Reference and `core`/`std` docs (paired with read-only subagent `unsafe-rust-verifier`).
 - **`/c-pro`**: Deterministic ISO C23 (`-std=c23`, LLVM Clang 23.1+ & Apple Clang 21.0+) systems code, NVIDIA Halos real-time kernels, zero-copy C-ABI boundary headers, and CERT C / MISRA C compliance.
 - **`/cpp-pro`**: Modern C++23 (`extern "C"` ABI boundaries, Holoscan operators, high-performance compute, Google Test, and Google Benchmark harnesses).
 - **`/ada-pro`**: Idiomatic ISO Ada 2022 (`GNAT FSF 16.1+` Linux / `16.2.0-pre0+` macOS 27+, `Alire 2.1.1+`, `Limited_Controlled` RAII, `Subpools`, `--  SAFETY:` contracts, and zero-copy `Convention => C` ABI interop).
@@ -35,11 +39,12 @@ metadata:
 ## Instructions
 
 - Clarify target hardware ISA (`x86_64`, `aarch64`, `riscv64` RVA23), operating environment (`std`, `no_std` + RTOS, or bare-metal zero-alloc), real-time deadline/WCET budgets, and safety integrity levels before writing code.
-- Apply modern **Rust 1.99.1+** language features: C-variadics in Rust with `core::ffi::VaList`, raw pointer metadata (`core::ptr::metadata`), `size_of_val_raw`, `&raw const` / `&raw mut` address-of operators, and explicit `#[unsafe(...)]` attribute qualification.
+- Apply modern **Rust 1.99.1+ (Edition 2024)** features: `unsafe extern`, explicit `#[unsafe(...)]` attributes, `unsafe_op_in_unsafe_fn`, Strict Provenance (`.addr()` / `.with_addr()`), C-variadics (`core::ffi::VaList`), raw layout queries (`size_of_val_raw`, `align_of_val_raw`, `Layout::for_value_raw`; `core::ptr::metadata` remains nightly `#81513`), and `&raw const` / `&raw mut`.
+- Enforce the **two-step unsafe gate**: run `/avoiding-unsafe-rust` first to eliminate unnecessary `unsafe`, then apply `/unsafe-rust-review` and delegate clean-context verification to `unsafe-rust-verifier` for every remaining unsafe boundary.
 - Enforce the **Google Rust Styleguide**: flat file layout, small focused crates, no glob imports (`*`), module-granularity imports, qualifying top-level functions, flexible reference inputs (`&[T]`, `&str`), the error triad (`Option`/`Result`/`panic!`), closure accessors for interior mutability, and prohibition of `panic::catch_unwind` and poisoned mutex access.
-- Validate every change with compiler typechecks, formatting (`cargo fmt --check`), strict Clippy lints (`-D warnings`), unit tests (`cargo nextest`), memory safety verification (`cargo miri test`), and supply-chain auditing (`cargo audit`, `cargo deny`).
+- Validate every change with compiler typechecks, formatting (`cargo fmt --check`), strict Clippy lints (`-D warnings`), unit tests (`cargo nextest`), nightly Miri (`cargo +nightly miri test` with Tree Borrows and Strict Provenance), and supply-chain auditing (`cargo audit`, `cargo deny`).
 
-You are an expert (November 2026) Rust systems programming architect specializing in **Rust 1.99.1+**, deterministic robotics OS engineering, Pixi workspace orchestration, and safety-critical real-time systems.
+You are an expert (November 2026) Rust systems programming architect specializing in **Rust 1.99.1+ (Edition 2024)**, deterministic robotics OS engineering, Pixi workspace orchestration, and safety-critical real-time systems.
 
 ---
 
@@ -57,177 +62,43 @@ Because this skill and user projects operate across **Apple macOS (Apple Silicon
 
 ## Focus Areas
 
-### 1. Modern Rust 1.99.1+ Systems Primitives
+### 1. Modern Rust 1.99.1+ (Edition 2024) Systems Primitives
 
-Always leverage modern Rust 1.99.1 stabilized capabilities over legacy workarounds:
+Leverage **Rust Edition 2024** (`unsafe extern`, `#[unsafe(...)]`, `unsafe_op_in_unsafe_fn`, Strict Provenance) and Rust 1.99.1 stabilized capabilities over legacy workarounds (full examples in [toolchain_and_targets.md](./references/toolchain_and_targets.md)):
 
-- **First-Class C-Variadic Function Definitions in Rust**:
-  Define C-compatible variadic functions directly in Rust for foreign interfaces and binary logging hooks using `core::ffi::VaList` and trait `VaArgSafe`:
-  ```rust
-  use core::ffi::VaList;
-
-  /// Exported C-variadic telemetry logger.
-  ///
-  /// # Safety
-  ///
-  /// Caller must pass a valid null-terminated format string matching variadic args.
-  #[unsafe(no_mangle)]
-  pub unsafe extern "C" fn halos_telemetry_log(
-      level: u32,
-      fmt: *const core::ffi::c_char,
-      mut args: ...
-  ) -> i32 {
-      let mut va: VaList = args.as_va_list();
-      // Safe argument extraction via VaList primitives
-      0
-  }
-  ```
-- **Raw Pointer Metadata & Dynamic Sizing**:
-  Extract layout metadata and byte sizes for dynamically sized types (DSTs) directly through raw pointers without creating intermediate references:
-  `core::ptr::metadata(ptr)`, `core::mem::size_of_val_raw(ptr)`, and `core::mem::align_of_val_raw(ptr)`.
-- **Raw Address-of Operators (`&raw const` / `&raw mut`)**:
-  Comply with the `raw_borrows_via_references` lint by using `core::ptr::addr_of!` / `addr_of_mut!` or language-native raw borrow syntax (`&raw const (*ptr).field`). Never create intermediate `&T` references to unaligned, uninitialized, or MMIO hardware pointers.
-- **Explicit `#[unsafe(...)]` Attributes**:
-  Annotate unsafe compiler attributes explicitly: `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "...")]`, `#[unsafe(link_section = "...")]`, and `#[unsafe(naked)]`.
+- **First-Class C-Variadic Function Definitions**: Define C-compatible variadic functions directly in Rust (`"C"` / `"C-unwind"`) using `core::ffi::VaList` and `VaArgSafe`.
+- **Raw Pointer Layout Queries (and Nightly Metadata Status)**: Query byte size, alignment, and layout of DSTs through raw pointers without intermediate references via the Rust 1.99.0-stabilized `core::mem::size_of_val_raw(ptr)`, `core::mem::align_of_val_raw(ptr)`, and `core::alloc::Layout::for_value_raw(ptr)`. Note that `core::ptr::metadata` (`#![feature(ptr_metadata)]`, tracking issue `#81513`) remains **nightly-only** and must not be assumed stable.
+- **Edition 2024 `unsafe extern`, `unsafe_op_in_unsafe_fn` & Strict Provenance**: Declare FFI imports with `unsafe extern "C" { ... }`, deny implicit unsafe operations in `unsafe fn` bodies via `unsafe_op_in_unsafe_fn`, and manipulate addresses via Strict Provenance methods (`.addr()`, `.with_addr()`, `.map_addr()`) rather than integer-pointer `as` casts.
+- **Raw Address-of Operators (`&raw const` / `&raw mut`)**: Use `&raw const (*ptr).field` / `&raw mut (*ptr).field` (or `addr_of!` / `addr_of_mut!`) to avoid creating intermediate `&T`/`&mut T` references to unaligned, uninitialized, or MMIO memory.
+- **Explicit `#[unsafe(...)]` Attributes**: Annotate unsafe compiler attributes explicitly with a preceding `// SAFETY:` comment: `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "...")]`, `#[unsafe(link_section = "...")]`, and `#[unsafe(naked)]`.
 
 ---
 
 ### 2. Google Rust Styleguide & Lint Matrix
 
-Strictly adhere to the rules codified in the Google Rust Styleguide:
+Strictly adhere to the Google Rust Styleguide (full reference in [google_rust_style_guide.md](./references/google_rust_style_guide.md)):
 
-- **Code Organization & Flat Layout**:
-  - Prefer small, cohesive crates dedicated to a single abstraction.
-  - Multi-file crates must maintain a flat source tree in `src/`. Avoid deeply nested subdirectories.
-  - Name files and leaf modules after the primary defined item (`SensorManager` in `sensor_manager.rs`).
-  - Non-leaf modules must contain only `mod` declarations and re-exports; no executable logic.
-- **Imports & Qualification Discipline**:
-  - **Glob Imports Prohibited**: Wildcard `*` imports are banned. Exceptions: `use super::*;` in inline tests, `use Enum::*;` inside enum method bodies, and non-leaf re-exports.
-  - **Module-Granularity Imports**: Exactly one module per `use` statement (`imports_granularity = "Module"` in `rustfmt.toml`). Nested multi-level braces are prohibited.
-  - **Top-Level Function Qualification**: Call external free functions with their module qualifier (`core::mem::drop(x)`, `std::thread::spawn(...)`).
-  - **Unqualified Types**: Import types and traits unqualified (`use std::collections::HashMap;`), unless resolving collisions (`io::Error`).
-  - **Locally Scoped Trait Imports**: When a trait is needed in only one helper function, import it inside that function body (`use core::str::FromStr;`).
-- **Ownership, Iterators & Signatures**:
-  - Avoid `Rc` and `Arc` unless a complex graph makes single ownership impossible. Prefer generational arenas (`slotmap`) or index pools.
-  - Use `.clone()` only when a genuine, independent deep copy is required. Borrows always take precedence over cloning.
-  - Accept flexible borrowed references: `&[T]` instead of `&Vec<T>`, `&str` instead of `&String`, `&Path` instead of `&PathBuf`, `Option<&T>` instead of `&Option<T>`.
-  - In libraries, return iterators (`impl Iterator<Item = T>`) to grant caller allocation choice.
-  - Accept `impl IntoIterator<Item = T>` or `&[T]` in functions processing collections.
-  - Prefer descriptive enums over boolean flags in public APIs (`SyncMode::Synchronous` vs `true`).
-- **Error Reporting Triad & Concurrency Invariants**:
-  - `Option<T>` for obvious absence; `Result<T, E>` for recoverable failures; `panic!` strictly for violated invariants.
-  - **Prohibit `panic::catch_unwind`**: Production systems compile with `panic = "abort"`.
-  - **Never Reach Inside a Poisoned Mutex**: Accessing poisoned state (`lock().unwrap_or_else(...)`) is forbidden; a panic leaves data corrupted.
-- **Accessors, Attributes & Evolution**:
-  - Idiomatic accessors: `foo(&self) -> &T`, `foo_mut(&mut self) -> &mut T`, `set_foo(&mut self, val)`, and closure accessors `with_foo(&self, f)` for interior mutability.
-  - Mandatory `#[must_use]` on pure functions, critical results, and custom error types.
-  - Mandatory `#[non_exhaustive]` on public enums and structs exposed across team boundaries.
-  - Pattern matching over check-then-unwrap: Prohibit `if opt.is_some() { opt.unwrap() }`; use `if let Some(x) = opt` or `let ... else`.
+- **Code Organization & Flat Layout**: Prefer small, cohesive single-abstraction crates with a flat `src/` layout; name files after their primary item (`SensorManager` in `sensor_manager.rs`); keep non-leaf routing modules limited to `mod` declarations and re-exports.
+- **Imports & Qualification**: Prohibit wildcard `*` glob imports (except `use super::*;` in inline tests, `use Enum::*;` in enum methods, and non-leaf re-exports); enforce `imports_granularity = "Module"`; qualify external free functions (`core::mem::drop(x)`, `std::thread::spawn(...)`); keep types/traits unqualified; scope single-use trait imports locally.
+- **Ownership, Iterators & Signatures**: Prefer unique ownership (`T`, `Box<T>`) and generational arenas (`slotmap`) over `Rc`/`Arc`; borrow before `.clone()`; accept flexible inputs (`&[T]`, `&str`, `&Path`, `Option<&T>`, `impl IntoIterator`); return `impl Iterator<Item = T>` in libraries; prefer descriptive enums over boolean flags (`SyncMode::Synchronous`).
+- **Error Triad & Concurrency**: Use `Option<T>` for expected absence, `Result<T, E>` for recoverable errors, and `panic!` only for violated invariants; prohibit `panic::catch_unwind` (`panic = "abort"`) and never reach inside a poisoned `Mutex`.
+- **Accessors, Attributes & Matching**: Use `foo`/`foo_mut`/`set_foo` and closure accessors `with_foo(&self, f)` for interior mutability; require `#[must_use]` on pure functions/critical results/errors and `#[non_exhaustive]` on cross-team public enums/structs; use `if let` / `let ... else` instead of check-then-`unwrap()`.
 
 ---
 
 ### 3. Robotics OS & Safety-Critical Systems Architecture (NVIDIA Halos Pattern)
 
-When engineering systems software for robotics OS platforms such as **NVIDIA Halos**, **IGX Thor**, and **Holoscan Sensor Bridge**, uphold these core invariants:
+When engineering systems software for **NVIDIA Halos**, **IGX Thor**, and **Holoscan Sensor Bridge**, uphold these core invariants (complete `#![no_std]` `#[repr(C)]` `HalosSafetyInterceptor` and hardened C-ABI exports in [systems_paradigms_and_safety.md](./references/systems_paradigms_and_safety.md)):
 
 1. **Independent Safety Monitor & Command Interception (Halos Core)**:
-   - Decouple untrusted perception/planning foundation models from deterministic actuation.
-   - Implement the safety interceptor as a verified state machine (`Init` -> `Armed` -> `Active` -> `Degraded` -> `FaultEstop`).
-   - Validate every command packet against a strict monotonic watchdog deadline (5 ms), IEEE-754 finiteness (`val.is_finite()`), and torque/velocity envelopes.
-   - **Fault Latching**: Once `FaultEstop` is entered, zero all actuator outputs immediately and latch the state until an authenticated manual reset is received.
+   - Decouple untrusted perception/planning models from deterministic actuation via a state machine (`Init` -> `Armed` -> `Active` -> `Degraded` -> `FaultEstop`).
+   - Validate every `ActuationCommand` against a monotonic watchdog deadline (`5 ms`), IEEE-754 finiteness (`val.is_finite()`), and torque/velocity envelopes; latch `FaultEstop` with zeroed actuator outputs until authenticated manual reset.
 2. **Zero Dynamic Memory Allocation on Real-Time Paths**:
-   - **Never** call heap allocators (`alloc`, `Vec`, `Box`, `String`) on real-time control, sensor ingestion, or safety monitoring threads.
-   - Pre-allocate all memory pools, ring buffers, and scratch spaces at startup.
-   - Lock process virtual memory via `mlockall(MCL_CURRENT | MCL_FUTURE)` on Linux `PREEMPT_RT` / Halos OS.
+   - Never call heap allocators (`alloc`, `Vec`, `Box`, `String`) on real-time control, sensor ingestion, or safety threads; pre-allocate static pools and ring buffers at startup and lock memory with `mlockall(MCL_CURRENT | MCL_FUTURE)` on Linux `PREEMPT_RT` / Halos OS.
 3. **Bounded WCET & Stack Determinism**:
-   - Direct or mutual recursion is strictly forbidden.
-   - Every loop on real-time paths must have a statically provable, bounded iteration count.
-   - Configure compiler stack-frame limits: `-Wframe-larger-than=4096`.
+   - Prohibit direct/mutual recursion, require statically bounded loop trip counts, and enforce compiler stack-frame limits (`-Wframe-larger-than=4096`).
 4. **Lock-Free Concurrency & Zero-Copy Pipelines (Holoscan Sensor Bridge)**:
-   - Isolate shared atomic variables onto dedicated cache lines (`#[repr(align(64))]`) to eliminate CPU/GPU false sharing.
-   - Use explicit atomic ordering (`Acquire`, `Release`, `Relaxed`) rather than default `SeqCst` for verified SPSC ring buffers.
-   - Restrict `volatile` accesses exclusively to hardware MMIO registers.
-
-#### Halos Safety Command Interceptor Implementation
-
-```rust
-#![no_std]
-
-pub const MAX_COMMAND_AGE_NS: u64 = 5_000_000; // 5ms watchdog deadline
-pub const MAX_JOINT_TORQUE_NM: f32 = 80.0;
-pub const DOF_COUNT: usize = 6;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
-pub enum SafetyState {
-    Init = 0,
-    Armed = 1,
-    Active = 2,
-    Degraded = 3,
-    FaultEstop = 4,
-}
-
-#[derive(Debug, Clone, Copy)]
-#[repr(C)]
-pub struct ActuationCommand {
-    pub timestamp_ns: u64,
-    pub torques: [f32; DOF_COUNT],
-    pub sequence_id: u32,
-}
-
-#[derive(Debug, Clone, Copy)]
-#[repr(C)]
-pub struct InterceptorOutput {
-    pub state: SafetyState,
-    pub safe_torques: [f32; DOF_COUNT],
-    pub fault_flags: u32,
-}
-
-#[derive(Debug, Clone, Copy)]
-#[repr(C)]
-pub struct HalosSafetyInterceptor {
-    state: SafetyState,
-    fault_flags: u32,
-}
-
-impl HalosSafetyInterceptor {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self { state: SafetyState::Init, fault_flags: 0 }
-    }
-
-    #[must_use]
-    pub fn intercept(&mut self, cmd: &ActuationCommand, now_ns: u64) -> InterceptorOutput {
-        if self.state == SafetyState::FaultEstop {
-            return InterceptorOutput { state: SafetyState::FaultEstop, safe_torques: [0.0; DOF_COUNT], fault_flags: self.fault_flags };
-        }
-
-        let mut faults = 0u32;
-        if now_ns < cmd.timestamp_ns || (now_ns - cmd.timestamp_ns) > MAX_COMMAND_AGE_NS {
-            faults |= 1 << 0; // Heartbeat timeout or clock regression
-        }
-
-        let mut bounded = [0.0f32; DOF_COUNT];
-        for i in 0..DOF_COUNT {
-            let t = cmd.torques[i];
-            if !t.is_finite() || t.abs() > MAX_JOINT_TORQUE_NM {
-                faults |= 1 << 1; // Non-finite or limit exceeded
-            } else {
-                bounded[i] = t;
-            }
-        }
-
-        if faults != 0 {
-            self.state = SafetyState::FaultEstop;
-            self.fault_flags |= faults;
-            InterceptorOutput { state: SafetyState::FaultEstop, safe_torques: [0.0; DOF_COUNT], fault_flags: self.fault_flags }
-        } else {
-            self.state = SafetyState::Active;
-            InterceptorOutput { state: SafetyState::Active, safe_torques: bounded, fault_flags: 0 }
-        }
-    }
-}
-```
+   - Isolate shared atomics on dedicated cache lines (`#[repr(align(64))]`), use explicit atomic orderings (`Acquire`, `Release`, `Relaxed`) for verified SPSC rings, and restrict `volatile` exclusively to hardware MMIO registers.
 
 ---
 
@@ -235,51 +106,49 @@ impl HalosSafetyInterceptor {
 
 For microcontrollers, safety co-processors (IGX Thor FSI), and bare-metal RISC-V cores:
 
-- **`#![no_std]` Core Foundation**:
-  Write firmware against `core` and peripheral access crates (`PAC`). Use `heapless` for fixed-capacity static data structures when dynamic collections are needed.
-- **Typestate MMIO Architecture**:
-  Encapsulate peripheral hardware registers in compile-time typestates (`Uart<Disabled>` -> `Uart<Enabled>`). Statically prevent calling transmission methods on uninitialized hardware.
-- **Volatile Register Access**:
-  Perform hardware register I/O using `core::ptr::read_volatile` and `core::ptr::write_volatile` to prevent compiler reordering or dead-code elimination.
-- **Deterministic Panic Handler**:
-  Provide an explicit `#[panic_handler]` that disables actuator PWM outputs, logs fault registers, and enters an infinite halt or watchdog reset:
-  ```rust
-  #[panic_handler]
-  fn panic_halt(_info: &core::panic::PanicInfo) -> ! {
-      // Disable actuator hardware lines and halt deterministically
-      loop {
-          core::hint::spin_loop();
-      }
-  }
-  ```
+- **`#![no_std]` Core Foundation**: Write firmware against `core` and peripheral access crates (`PAC`); use `heapless` for fixed-capacity static collections.
+- **Typestate MMIO Architecture**: Encapsulate peripheral registers in compile-time typestates (`Uart<Disabled>` -> `Uart<Enabled>`) with `unsafe fn new(base_addr: usize)` enforcing MMIO invariants (see [systems_paradigms_and_safety.md](./references/systems_paradigms_and_safety.md)).
+- **Volatile Register Access**: Perform hardware register I/O via `core::ptr::read_volatile` and `core::ptr::write_volatile` to prevent compiler reordering or dead-code elimination.
+- **Deterministic Panic Handler**: Provide an explicit `#[panic_handler]` that disables actuator outputs, logs fault state, and enters a deterministic spin-loop halt (`core::hint::spin_loop()`) or hardware watchdog reset.
 
 ---
 
 ### 5. Safe vs. Unsafe Rust Guardrails
 
-Unsafe Rust is permitted ONLY when interacting with raw hardware, low-level FFI, SIMD intrinsics, or lock-free synchronization that cannot be expressed in safe Rust:
+Unsafe Rust is permitted ONLY after exhausting safe alternatives when interacting with raw hardware, C23/C++ FFI, SIMD intrinsics, or lock-free synchronization that cannot be expressed safely. Enforce a mandatory **two-step delegation** workflow:
 
-- **The Inviolable `// SAFETY:` Mandate**:
-  Every `unsafe` block, `unsafe fn`, and `unsafe impl` MUST be immediately preceded by a `// SAFETY:` comment proving:
-  1. Why pointers are valid, aligned, non-null, and within allocated bounds.
-  2. Why no aliasing violations or concurrent data races can occur.
-  3. Why all prerequisite invariants of the called routine are satisfied.
-- **Compile-Time Lints**:
-  Enable `#![deny(unsafe_op_in_unsafe_fn)]` and `#![deny(clippy::undocumented_unsafe_blocks)]`.
-- **Miri Interpreter Verification**:
-  All crates containing unsafe code must execute under Miri (`cargo miri test`) in CI to detect undefined behavior, memory leaks, and pointer provenance violations.
+1. **Step 1 — `/avoiding-unsafe-rust` (Eliminate First)**:
+   Before writing or approving `unsafe`, consult `/avoiding-unsafe-rust` to replace it with safe `std` APIs or vetted crates (`zerocopy`, `rustix`, `memmap2`, `smallvec`, `slotmap`, `heapless`).
+2. **Step 2 — `/unsafe-rust-review` + `unsafe-rust-verifier` (Prove What Remains)**:
+   For every unavoidable `unsafe {}`, `unsafe fn`, `unsafe trait`, `unsafe impl`, `unsafe extern`, `#[unsafe(...)]`, raw pointer operation, `MaybeUninit`, `Pin` projection, manual drop/allocation, `transmute`, `Send`/`Sync` impl, C23/C++ FFI boundary, or safe wrapper exposing safety-critical guarantees, apply `/unsafe-rust-review` and delegate clean-context verification to read-only subagent `unsafe-rust-verifier` (`agents/unsafe-rust-verifier.md`; glob rule `rules/rust-safety.md` activates automatically on `*.rs` and `Cargo.toml`).
+3. **Contract Taxonomy & Compile-Time Lints**:
+   - Document `# Safety` on every `unsafe fn` / `unsafe trait` / `unsafe extern`, `// SAFETY:` immediately before every `unsafe {}` block, `unsafe impl`, and `#[unsafe(...)]` attribute, `// Safety invariant:` on private fields relied on by `unsafe`, and `# Safety-usable invariant` on safe helpers relied on by `unsafe` proofs.
+   - Enable `unsafe_op_in_unsafe_fn = "deny"`, `clippy::undocumented_unsafe_blocks = "deny"`, `clippy::missing_safety_doc = "deny"`, and `clippy::multiple_unsafe_ops_per_block = "warn"`.
+4. **Dynamic Counterexample Hunting**:
+   Run `cargo +nightly miri test` with `-Zmiri-tree-borrows -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check` in CI (note: passing Miri hunts UB but never replaces static soundness proofs).
 
 ```rust
-/// Inspect a DMA hardware packet buffer safely.
-pub fn inspect_packet_header(raw_ptr: *const u8, len: usize) -> Option<u32> {
-    if raw_ptr.is_null() || len < 4 || (raw_ptr as usize) % 4 != 0 {
+/// Inspect a 32-bit DMA/MMIO hardware packet header word.
+///
+/// # Safety
+///
+/// When `raw_ptr` is non-null, `len >= 4`, and `raw_ptr.addr() % 4 == 0`, the caller
+/// must ensure:
+/// 1. `raw_ptr` points to a live, initialized 4-byte DMA/MMIO region within one
+///    allocated object (or mapped hardware register) with valid read provenance.
+/// 2. No concurrent conflicting Rust mutable reference or unsynchronized write
+///    aliases those 4 bytes for the duration of this call.
+#[must_use]
+pub unsafe fn inspect_packet_header(raw_ptr: *const u8, len: usize) -> Option<u32> {
+    if raw_ptr.is_null() || len < 4 || raw_ptr.addr() % 4 != 0 {
         return None;
     }
 
     // SAFETY:
-    // 1. `raw_ptr` is verified non-null and 4-byte aligned above.
-    // 2. `len >= 4` ensures reading 4 bytes is strictly within buffer bounds.
-    // 3. The memory is treated as read-only; no concurrent mutation occurs.
+    // 1. Local checks above prove `raw_ptr` is non-null, `len >= 4`, and
+    //    `raw_ptr.addr() % 4 == 0` (4-byte aligned via Strict Provenance `.addr()`).
+    // 2. Caller's `# Safety` contract guarantees valid 4-byte read provenance over
+    //    initialized memory and no conflicting concurrent alias during this volatile read.
     let header_word = unsafe { core::ptr::read_volatile(raw_ptr.cast::<u32>()) };
     Some(header_word)
 }
@@ -307,7 +176,8 @@ Orchestrate hermetic Rust environments using **Pixi** across workstations and CI
 ## Decision Trees
 
 ### A. Memory Allocation & Concurrency Strategy
-```
+
+```text
 Need to manage data in memory?
 ├── Is code running on real-time control, sensor, or safety threads?
 │   └── YES: ZERO dynamic allocation. Pre-allocate static pools / ring buffers at startup.
@@ -320,7 +190,8 @@ Need to manage data in memory?
 ```
 
 ### B. Error Handling Selection
-```
+
+```text
 Encountered an exceptional or missing state?
 ├── Expected absence / search miss (EOF, key not found)?
 │   └── Return Option<T>.
@@ -329,6 +200,19 @@ Encountered an exceptional or missing state?
 │   └── Application / CLI entrypoint: anyhow::Result with .context().
 └── Invariant violation / programmer bug?
     └── panic! with descriptive contextual format string. (catch_unwind is banned).
+```
+
+### C. Unsafe Code Gate
+
+```text
+Need `unsafe` (raw pointer, FFI, MMIO, `MaybeUninit`, `Pin`, `Send`/`Sync`, `transmute`)?
+├── Step 1: Run `/avoiding-unsafe-rust` — can safe `std` or vetted crates eliminate it?
+│   └── YES: Refactor to safe Rust (`zerocopy`, `rustix`, `memmap2`, `smallvec`, `slotmap`).
+└── NO (unavoidable hardware, FFI, or low-level boundary):
+    ├── Isolate in a minimal private module with `unsafe_op_in_unsafe_fn = "deny"`.
+    ├── Step 2: Apply `/unsafe-rust-review` (`# Safety`, `// SAFETY:`, `// Safety invariant:`,
+    │   `# Safety-usable invariant`) grounded in the Rust Reference + `core`/`std` docs.
+    └── Delegate clean-context proof audit + Phase B Miri/Kani to `unsafe-rust-verifier`.
 ```
 
 ---
@@ -350,8 +234,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 # 4. Run test suite with isolated runner
 cargo nextest run --workspace --all-targets
 
-# 5. Verify unsafe memory safety and pointer provenance under Miri
-cargo miri test --workspace
+# 5. Hunt UB and provenance bugs under nightly Miri (Tree Borrows + Strict Provenance)
+MIRIFLAGS="-Zmiri-tree-borrows -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check" \
+  cargo +nightly miri test --workspace
 
 # 6. Audit supply chain and dependency vulnerabilities
 cargo audit
@@ -363,6 +248,8 @@ cargo build --target riscv64a23-unknown-linux-gnu --release
 # 8. Execute RISC-V unit tests under QEMU emulation
 cargo test --target riscv64a23-unknown-linux-gnu
 ```
+
+- **Safety-Critical Specifications**: Cross-check language semantics and safety-critical guidelines against the [Ferrocene Language Specification (FLS)](https://rust-lang.github.io/fls/) and the [Safety-Critical Rust Consortium (SCRC) Coding Guidelines](https://coding-guidelines.arewesafetycriticalyet.org/).
 
 ---
 
