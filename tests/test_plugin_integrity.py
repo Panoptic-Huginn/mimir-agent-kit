@@ -15,6 +15,7 @@ MAX_PLUGIN_SKILL_BODY_BYTES = 24_000
 EXPECTED_SKILLS = {
     "ada-pro",
     "ada-spark-pro",
+    "avoiding-unsafe-rust",
     "c-pro",
     "cmake-pro",
     "cpp-pro",
@@ -27,6 +28,7 @@ EXPECTED_SKILLS = {
     "pdf-notebook-splitter",
     "python-pro",
     "rust-pro",
+    "unsafe-rust-review",
 }
 
 EXPECTED_MCP_SERVERS = {

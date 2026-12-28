@@ -688,6 +688,7 @@ def test_f8_prompt_cross_skill_links_resolve() -> None:
             if ref in {
                 "ada-pro",
                 "ada-spark-pro",
+                "avoiding-unsafe-rust",
                 "c-pro",
                 "cmake-pro",
                 "cpp-pro",
@@ -700,6 +701,7 @@ def test_f8_prompt_cross_skill_links_resolve() -> None:
                 "pdf-notebook-splitter",
                 "python-pro",
                 "rust-pro",
+                "unsafe-rust-review",
             }:
                 assert ref in discovered, (
                     f"Referenced skill '{ref}' does not exist in skills/"
