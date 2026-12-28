@@ -164,8 +164,8 @@ How must memory/race safety be verified, and how are build/runtime/audit failure
 Before committing or opening a PR (`/github-flow-lifecycle`), pass all 5 checks (or run `PATH="$HOME/.local/bin:$PATH" ./skills/ada-pro/scripts/verify_ada_pro.sh` in `mktemp -d`):
 
 ```bash
-# 1. GNAT Coding Standard check (Width => 100, Indentation => 3)
-alr --non-interactive exec -- gnatformat -P <project_name>.gpr --check
+# 1. GNAT Coding Standard check (Width => 100, Indentation => 3; root project only)
+alr --non-interactive exec -- gnatformat -P <project_name>.gpr --no-subprojects --check
 
 # 2. Validation compile (-gnat2022 -gnata -gnateE -gnato13 -gnatVa -gnatwa -gnatwe + Initialize_Scalars)
 alr --non-interactive build --validation

@@ -8,7 +8,7 @@
 # Stages the target Alire crate (default: skills/ada-pro/examples) into an
 # isolated temporary directory so the Git working tree stays 100% clean, and
 # executes the mandatory 5-step Ada 2022 quality gate:
-#   1. gnatformat --check across root and tests/*.gpr
+#   1. gnatformat --no-subprojects --check across root and tests/*.gpr
 #   2. Validation compilation (alr --non-interactive build --validation)
 #   3. AUnit + GNAT.Debug_Pools test suite (alr --non-interactive test)
 #   4. OS-aware ASan/UBSan (+ Linux TSan) sanitizer build & test execution
@@ -29,7 +29,7 @@ Usage: $(basename "$0") [target-crate-dir]
 
 Stages target-crate-dir (default: ${DEFAULT_CRATE_DIR}) into an isolated
 temporary workspace and executes the 5-step ISO Ada 2022 verification gate:
-  1. gnatformat --check (root .gpr and tests/*.gpr when present)
+  1. gnatformat --no-subprojects --check (root .gpr and tests/*.gpr, excluding external deps)
   2. Validation build (alr --non-interactive build --validation)
   3. Hermetic test suite (alr --non-interactive test: AUnit + GNAT.Debug_Pools)
   4. OS-aware sanitizer build & execution (ASan/UBSan + Linux TSan)
@@ -131,7 +131,7 @@ run_gnatformat_in_dir() {
         fi
         local gpr_file
         for gpr_file in "${gpr_files[@]}"; do
-            alr --non-interactive exec -- gnatformat -P "${gpr_file}" --check
+            alr --non-interactive exec -- gnatformat -P "${gpr_file}" --no-subprojects --check
         done
     )
 }
@@ -154,6 +154,51 @@ SANITIZER_CRATE_DIR="${WORK_DIR}"
 if [[ -d "${WORK_DIR}/tests" ]] && [[ -f "${WORK_DIR}/tests/alire.toml" ]]; then
     SANITIZER_CRATE_DIR="${WORK_DIR}/tests"
 fi
+
+LSAN_SUPP_FILE=""
+if [[ "${DETECT_LEAKS}" == "1" ]]; then
+    LSAN_SUPP_FILE="${TMP_DIR}/lsan_aunit_debug_pools.supp"
+    cat <<'EOF' > "${LSAN_SUPP_FILE}"
+# GNAT.Debug_Pools intentionally quarantines freed blocks to detect UAF/double-free;
+# leak freedom on Debug_Pool is verified deterministically via Current_Water_Mark = 0.
+leak:gnat__debug_pools__
+# AUnit 26 framework allocations (suite/result lists and Message_String formatting)
+# are retained until process exit by AUnit.Run.Test_Runner_With_Status.
+leak:aunit__test_suites__new_suite
+leak:aunit__test_suites__add_test
+leak:aunit__test_results__
+leak:aunit__format
+EOF
+fi
+
+TSAN_LAUNCHER=()
+if [[ "${HOST_OS}" == "Linux" ]] && command -v setarch >/dev/null 2>&1 \
+    && setarch "$(uname -m)" -R true >/dev/null 2>&1; then
+    TSAN_LAUNCHER=(setarch "$(uname -m)" -R)
+fi
+
+run_sanitized_cmd() {
+    local mode="$1"
+    shift
+    if [[ "${mode}" == "tsan" ]]; then
+        if [[ "${#TSAN_LAUNCHER[@]}" -gt 0 ]]; then
+            TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+                "${TSAN_LAUNCHER[@]}" "$@"
+        else
+            TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
+                "$@"
+        fi
+    elif [[ "${DETECT_LEAKS}" == "1" ]]; then
+        ASAN_OPTIONS="detect_leaks=1:fast_unwind_on_malloc=0:halt_on_error=1" \
+        LSAN_OPTIONS="suppressions=${LSAN_SUPP_FILE}:print_suppressions=0" \
+        UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+            "$@"
+    else
+        ASAN_OPTIONS="detect_leaks=0:halt_on_error=1" \
+        UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+            "$@"
+    fi
+}
 
 run_sanitizer_pass() {
     local mode="$1"
@@ -178,23 +223,10 @@ run_sanitizer_pass() {
         if [[ "${#executables[@]}" -gt 0 ]]; then
             local runner
             for runner in "${executables[@]}"; do
-                if [[ "${mode}" == "tsan" ]]; then
-                    TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" "${runner}"
-                else
-                    ASAN_OPTIONS="detect_leaks=${DETECT_LEAKS}:halt_on_error=1" \
-                    UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
-                        "${runner}"
-                fi
+                run_sanitized_cmd "${mode}" "${runner}"
             done
         else
-            if [[ "${mode}" == "tsan" ]]; then
-                TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" \
-                    alr --non-interactive run --skip-build
-            else
-                ASAN_OPTIONS="detect_leaks=${DETECT_LEAKS}:halt_on_error=1" \
-                UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
-                    alr --non-interactive run --skip-build
-            fi
+            run_sanitized_cmd "${mode}" alr --non-interactive run --skip-build
         fi
     )
 }

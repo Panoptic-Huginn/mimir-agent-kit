@@ -6,7 +6,9 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import ParseResult, urlparse
@@ -90,6 +92,24 @@ INLINE_LINK_LABEL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 INLINE_CODE_SPAN_RE = re.compile(r"`[^`]*`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HTTP_URL_RE = re.compile(r"https?://[^\s()<>[\]\"'`]+")
+GNATFORMAT_PROJECT_CHECK_RE = re.compile(r"gnatformat\b[^\n]*-P\b[^\n]*--check")
+
+EXPECTED_VERIFY_STEP_MARKERS = (
+    "==> [1/5]",
+    "==> [2/5]",
+    "==> [3/5]",
+    "==> [4/5]",
+    "==> [5/5]",
+    "[PASS]",
+)
+
+EXPECTED_LSAN_SUPPRESSION_RULES = (
+    "leak:gnat__debug_pools__",
+    "leak:aunit__test_suites__new_suite",
+    "leak:aunit__test_suites__add_test",
+    "leak:aunit__test_results__",
+    "leak:aunit__format",
+)
 
 
 def _extract_parsed_urls(text: str) -> list[ParseResult]:
@@ -343,6 +363,384 @@ def _write_clean_ada_fixture(project_dir: Path) -> None:
     )
 
 
+def _write_synthetic_alire_crate(crate_dir: Path) -> None:
+    """Create a synthetic root + ``tests/`` Alire crate with simulated external dep caches.
+
+    Args:
+        crate_dir: Temporary directory receiving the root crate and ``tests/`` sub-crate.
+    """
+    _write_clean_ada_fixture(crate_dir)
+    (crate_dir / "alire.toml").write_text(
+        'name = "clean_hub"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+
+    tests_dir = crate_dir / "tests"
+    tests_src = tests_dir / "src"
+    tests_src.mkdir(parents=True, exist_ok=True)
+    (tests_dir / "alire.toml").write_text(
+        'name = "clean_hub_tests"\n'
+        'version = "0.1.0"\n'
+        "\n"
+        "[[depends-on]]\n"
+        'aunit = "^26.0.0"\n',
+        encoding="utf-8",
+    )
+    (tests_dir / "clean_hub_tests.gpr").write_text(
+        "project Clean_Hub_Tests is\n"
+        '   for Source_Dirs use ("src");\n'
+        '   for Object_Dir use "obj/validation";\n'
+        '   for Exec_Dir use "bin";\n'
+        "   package Compiler is\n"
+        '      for Local_Configuration_Pragmas use "../gnat.adc";\n'
+        '      for Default_Switches ("Ada") use\n'
+        '        ("-gnat2022", "-gnatwa", "-gnatwe",\n'
+        '         "-gnaty3aAbBcefhiIklnOprStux", "-gnatyM100",\n'
+        '         "-fstack-usage", "-Wstack-usage=16384");\n'
+        "   end Compiler;\n"
+        "end Clean_Hub_Tests;\n",
+        encoding="utf-8",
+    )
+    (tests_src / "hub_tests.adb").write_text(
+        "pragma Ada_2022;\nprocedure Hub_Tests is\nbegin\n   null;\nend Hub_Tests;\n",
+        encoding="utf-8",
+    )
+
+    # Plant stale external dependency cache in source crate to verify staging cleanup.
+    stale_dep = tests_dir / "alire" / "cache" / "aunit_26.0.0" / "src"
+    stale_dep.mkdir(parents=True, exist_ok=True)
+    (stale_dep / "aunit-stale.ads").write_text(
+        "package AUnit.Stale is X:Integer:=1; end;\n",
+        encoding="utf-8",
+    )
+
+
+def _write_fake_alr_shim(bin_dir: Path) -> None:
+    """Write a hermetic fake ``alr`` CLI shim into ``bin_dir`` for offline gate tests.
+
+    Args:
+        bin_dir: Directory placed first on ``PATH`` for the offline test subprocess.
+    """
+    alr_script = textwrap.dedent(
+        f"""\
+        #!{sys.executable}
+        import json
+        import os
+        import sys
+        from pathlib import Path
+
+        LOG_PATH = Path(os.environ["FAKE_ALR_LOG"])
+        AUNIT_REL = Path("alire/cache/dependencies/aunit_26.0.0/src/aunit-unformatted.ads")
+
+        def log_event(event: dict[str, object]) -> None:
+            with LOG_PATH.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(event) + "\\n")
+
+        def read_lsan_supp(lsan_options: str) -> tuple[str, list[str]]:
+            for token in lsan_options.split(":"):
+                if token.startswith("suppressions="):
+                    supp_path = Path(token.split("=", 1)[1])
+                    if not supp_path.is_file():
+                        return str(supp_path), []
+                    rules = [
+                        line.strip()
+                        for line in supp_path.read_text(encoding="utf-8").splitlines()
+                        if line.strip() and not line.strip().startswith("#")
+                    ]
+                    return str(supp_path), rules
+            return "", []
+
+        def emit_validation_artifacts() -> None:
+            obj_dir = Path.cwd() / "obj" / "validation"
+            obj_dir.mkdir(parents=True, exist_ok=True)
+            (obj_dir / "hub.su").write_text(
+                "src/hub.adb:9:4:Encode\\t64\\tstatic\\n",
+                encoding="utf-8",
+            )
+            rep_doc = [
+                {{
+                    "name": "Hub.C_Sample",
+                    "location": "hub.ads:4:9",
+                    "Object_Size": 64,
+                    "Value_Size": 64,
+                    "Alignment": 4,
+                    "record": [
+                        {{"name": "Valid", "Position": 0, "First_Bit": 0, "Size": 8}},
+                        {{"name": "Pad_1", "Position": 1, "First_Bit": 0, "Size": 8}},
+                        {{"name": "Pad_2", "Position": 2, "First_Bit": 0, "Size": 16}},
+                        {{"name": "Reading", "Position": 4, "First_Bit": 0, "Size": 32}},
+                    ],
+                }}
+            ]
+            (obj_dir / "hub.ads.json").write_text(
+                json.dumps(rep_doc, indent=2),
+                encoding="utf-8",
+            )
+
+        def emit_sanitizer_runner() -> None:
+            bin_path = Path.cwd() / "bin"
+            bin_path.mkdir(parents=True, exist_ok=True)
+            runner = bin_path / "synthetic_runner"
+            runner_code = (
+                "#!{sys.executable}\\n"
+                "import json, os, sys\\n"
+                "from pathlib import Path\\n"
+                "lsan_opts = os.environ.get('LSAN_OPTIONS', '')\\n"
+                "supp_path, rules = '', []\\n"
+                "for tok in lsan_opts.split(':'):\\n"
+                "    if tok.startswith('suppressions='):\\n"
+                "        p = Path(tok.split('=', 1)[1])\\n"
+                "        supp_path = str(p)\\n"
+                "        if p.is_file():\\n"
+                "            rules = [l.strip() for l in p.read_text(encoding='utf-8').splitlines() if l.strip() and not l.strip().startswith('#')]\\n"
+                "event = {{\\n"
+                "    'kind': 'sanitizer_runner',\\n"
+                "    'cwd': str(Path.cwd()),\\n"
+                "    'argv': sys.argv,\\n"
+                "    'asan_options': os.environ.get('ASAN_OPTIONS', ''),\\n"
+                "    'lsan_options': lsan_opts,\\n"
+                "    'ubsan_options': os.environ.get('UBSAN_OPTIONS', ''),\\n"
+                "    'tsan_options': os.environ.get('TSAN_OPTIONS', ''),\\n"
+                "    'lsan_supp_path': supp_path,\\n"
+                "    'lsan_supp_rules': rules,\\n"
+                "}}\\n"
+                "with Path(os.environ['FAKE_ALR_LOG']).open('a', encoding='utf-8') as fh:\\n"
+                "    fh.write(json.dumps(event) + '\\\\n')\\n"
+            )
+            runner.write_text(runner_code, encoding="utf-8")
+            runner.chmod(0o700)
+
+        def main() -> int:
+            args = sys.argv[1:]
+            if args == ["--version"]:
+                print("alr 2.1.1-fake")
+                return 0
+            if args and args[0] == "--non-interactive":
+                args = args[1:]
+            if not args:
+                return 2
+            sub, rest = args[0], args[1:]
+
+            if sub == "update":
+                aunit_file = Path.cwd() / AUNIT_REL
+                aunit_file.parent.mkdir(parents=True, exist_ok=True)
+                aunit_file.write_text(
+                    "package AUnit.Unformatted is X:Integer:=1; end;\\n",
+                    encoding="utf-8",
+                )
+                log_event({{"kind": "update", "cwd": str(Path.cwd())}})
+                return 0
+
+            if sub == "exec":
+                cmd = rest[1:] if rest and rest[0] == "--" else rest
+                if not cmd or cmd[0] != "gnatformat":
+                    return 2
+                fmt_args = cmd[1:]
+                gpr_file = ""
+                for idx, token in enumerate(fmt_args):
+                    if token == "-P" and idx + 1 < len(fmt_args):
+                        gpr_file = fmt_args[idx + 1]
+                        break
+                aunit_file = Path.cwd() / AUNIT_REL
+                log_event({{
+                    "kind": "gnatformat",
+                    "cwd": str(Path.cwd()),
+                    "gpr": gpr_file,
+                    "args": fmt_args,
+                    "has_aunit_dep": aunit_file.is_file(),
+                }})
+                if not gpr_file or not (Path.cwd() / gpr_file).is_file():
+                    sys.stderr.write(f"missing gpr project: {{gpr_file}}\\n")
+                    return 2
+                if aunit_file.is_file() and "--no-subprojects" not in fmt_args:
+                    sys.stderr.write(
+                        f"{{aunit_file}} is not correctly formatted (external aunit dep)\\n"
+                    )
+                    return 1
+                if os.environ.get("FAKE_GNATFORMAT_FAIL_GPR") == gpr_file:
+                    sys.stderr.write(
+                        f"{{gpr_file}}: first-party Ada source is not correctly formatted\\n"
+                    )
+                    return 1
+                return 0
+
+            if sub == "build" and "--validation" in rest:
+                emit_validation_artifacts()
+                log_event({{"kind": "build_validation", "cwd": str(Path.cwd()), "args": rest}})
+                return 0
+
+            if sub == "build":
+                log_event({{"kind": "build_sanitizer", "cwd": str(Path.cwd()), "args": rest}})
+                if os.environ.get("FAKE_ALR_NO_RUNNER_BIN") != "1":
+                    emit_sanitizer_runner()
+                return 0
+
+            if sub == "test":
+                log_event({{"kind": "test", "cwd": str(Path.cwd()), "args": rest}})
+                return 0
+
+            if sub == "run":
+                lsan_opts = os.environ.get("LSAN_OPTIONS", "")
+                supp_path, rules = read_lsan_supp(lsan_opts)
+                log_event({{
+                    "kind": "run_skip_build",
+                    "cwd": str(Path.cwd()),
+                    "args": rest,
+                    "asan_options": os.environ.get("ASAN_OPTIONS", ""),
+                    "lsan_options": lsan_opts,
+                    "ubsan_options": os.environ.get("UBSAN_OPTIONS", ""),
+                    "tsan_options": os.environ.get("TSAN_OPTIONS", ""),
+                    "lsan_supp_path": supp_path,
+                    "lsan_supp_rules": rules,
+                }})
+                return 0
+
+            return 2
+
+        raise SystemExit(main())
+        """
+    )
+    alr_path = bin_dir / "alr"
+    alr_path.write_text(alr_script, encoding="utf-8")
+    alr_path.chmod(0o700)
+
+
+def _write_fake_os_shims(
+    bin_dir: Path,
+    *,
+    system_name: str,
+    machine_name: str,
+    allow_setarch: bool = True,
+) -> None:
+    """Write fake ``uname`` (and optional Linux ``setarch``) shims into ``bin_dir``.
+
+    Args:
+        bin_dir: Directory placed first on ``PATH`` for the offline test subprocess.
+        system_name: Value returned by ``uname -s`` (e.g. ``Linux`` or ``Darwin``).
+        machine_name: Value returned by ``uname -m`` (e.g. ``x86_64`` or ``arm64``).
+        allow_setarch: Whether ``setarch <arch> -R`` succeeds or fails with exit 1.
+    """
+    uname_path = bin_dir / "uname"
+    uname_path.write_text(
+        textwrap.dedent(
+            f"""\
+            #!{sys.executable}
+            import sys
+            args = sys.argv[1:]
+            print({machine_name!r} if "-m" in args else {system_name!r})
+            """
+        ),
+        encoding="utf-8",
+    )
+    uname_path.chmod(0o700)
+
+    if system_name == "Linux":
+        setarch_path = bin_dir / "setarch"
+        setarch_path.write_text(
+            textwrap.dedent(
+                f"""\
+                #!{sys.executable}
+                import json
+                import os
+                import subprocess
+                import sys
+                from pathlib import Path
+
+                args = sys.argv[1:]
+                with Path(os.environ["FAKE_ALR_LOG"]).open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({{"kind": "setarch", "args": args}}) + "\\n")
+                if not {allow_setarch!r}:
+                    raise SystemExit(1)
+                cmd = args[2:] if len(args) >= 2 and args[1] == "-R" else args
+                if cmd == ["true"]:
+                    raise SystemExit(0)
+                raise SystemExit(subprocess.run(cmd, check=False).returncode)
+                """
+            ),
+            encoding="utf-8",
+        )
+        setarch_path.chmod(0o700)
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class _OfflineVerifyOptions:
+    """Configuration options for offline hermetic ``verify_ada_pro.sh`` execution."""
+
+    fake_os: tuple[str, str] | None = None
+    allow_setarch: bool = True
+    fail_gpr: str = ""
+    emit_runner_bin: bool = True
+
+
+def _run_verify_script_offline(
+    run_dir: Path,
+    crate_dir: Path,
+    options: _OfflineVerifyOptions | None = None,
+) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], Path]:
+    """Execute ``verify_ada_pro.sh`` offline using hermetic ``alr`` / OS shims.
+
+    Args:
+        run_dir: Isolated scratch directory for fake bins, fake HOME, TMPDIR, and log.
+        crate_dir: Target synthetic Alire crate passed as ``$1`` to ``verify_ada_pro.sh``.
+        options: Optional OS/shim toggles controlling simulated platform and failure modes.
+
+    Returns:
+        Tuple of ``(completed_process, parsed_log_events, isolated_tmpdir)``.
+    """
+    opts = options if options is not None else _OfflineVerifyOptions()
+    fake_bin = run_dir / "bin"
+    fake_home = run_dir / "home"
+    tmp_root = run_dir / "tmp"
+    log_path = run_dir / "alr_events.jsonl"
+    fake_bin.mkdir(parents=True, exist_ok=True)
+    fake_home.mkdir(parents=True, exist_ok=True)
+    tmp_root.mkdir(parents=True, exist_ok=True)
+
+    _write_fake_alr_shim(fake_bin)
+    if opts.fake_os is not None:
+        _write_fake_os_shims(
+            fake_bin,
+            system_name=opts.fake_os[0],
+            machine_name=opts.fake_os[1],
+            allow_setarch=opts.allow_setarch,
+        )
+
+    env: dict[str, str] = {
+        "HOME": str(fake_home),
+        "PATH": os.pathsep.join((
+            str(fake_bin),
+            str(Path(sys.executable).parent),
+            "/usr/bin",
+            "/bin",
+        )),
+        "TMPDIR": str(tmp_root),
+        "FAKE_ALR_LOG": str(log_path),
+    }
+    if opts.fail_gpr:
+        env["FAKE_GNATFORMAT_FAIL_GPR"] = opts.fail_gpr
+    if not opts.emit_runner_bin:
+        env["FAKE_ALR_NO_RUNNER_BIN"] = "1"
+
+    proc = subprocess.run(
+        [str(VERIFY_SCRIPT_PATH), str(crate_dir)],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    events = (
+        [
+            json.loads(line)
+            for line in log_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if log_path.is_file()
+        else []
+    )
+    return proc, events, tmp_root
+
+
 @pytest.mark.unit
 def test_ada_pro_bundled_scripts_executable_and_shell_syntax() -> None:
     """Verify executable permissions, ``bash -n`` syntax, and ``--help`` on bundled CLIs."""
@@ -373,6 +771,7 @@ def test_ada_pro_bundled_scripts_executable_and_shell_syntax() -> None:
     )
     assert sh_help.returncode == 0
     assert "Usage:" in sh_help.stdout
+    assert "--no-subprojects --check" in sh_help.stdout
 
     py_help = subprocess.run(
         [sys.executable, str(AUDIT_SCRIPT_PATH), "--help"],
@@ -1039,6 +1438,177 @@ def test_ada_pro_os_split_gnat_fsf_and_repo_wide_gnatprove_162_bounds() -> None:
             )
 
 
+@pytest.mark.regression
+def test_verify_ada_pro_scopes_gnatformat_and_excludes_external_deps_offline(
+    tmp_path: Path,
+) -> None:
+    """Verify ``verify_ada_pro.sh`` scopes ``gnatformat --check`` via ``--no-subprojects`` offline."""
+    crate_dir = tmp_path / "crate"
+    _write_synthetic_alire_crate(crate_dir)
+
+    proc, events, tmp_root = _run_verify_script_offline(
+        tmp_path / "pass_run", crate_dir
+    )
+    assert proc.returncode == 0, (
+        f"Offline verify_ada_pro.sh failed (exit {proc.returncode}):\n"
+        f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    )
+    for marker in EXPECTED_VERIFY_STEP_MARKERS:
+        assert marker in proc.stdout, f"Missing {marker!r} in stdout:\n{proc.stdout}"
+    assert list(tmp_root.iterdir()) == [], (
+        "verify_ada_pro.sh leaked temporary files after EXIT cleanup"
+    )
+
+    fmt_events = [event for event in events if event["kind"] == "gnatformat"]
+    assert len(fmt_events) == 2, f"Expected 2 gnatformat calls, got {fmt_events}"
+    assert [event["gpr"] for event in fmt_events] == [
+        "clean_hub.gpr",
+        "clean_hub_tests.gpr",
+    ]
+    for event in fmt_events:
+        assert event["has_aunit_dep"] is True
+        assert event["args"] == ["-P", event["gpr"], "--no-subprojects", "--check"]
+        assert "-U" not in event["args"]
+        assert all("aunit" not in str(arg).lower() for arg in event["args"])
+
+    # Confirm first-party formatting defects in root and tests/ still fail Step [1/5].
+    for failing_gpr in ("clean_hub.gpr", "clean_hub_tests.gpr"):
+        fail_proc, _, fail_tmp = _run_verify_script_offline(
+            tmp_path / f"fail_{failing_gpr}",
+            crate_dir,
+            _OfflineVerifyOptions(fail_gpr=failing_gpr),
+        )
+        assert fail_proc.returncode != 0, (
+            f"Expected Step [1/5] failure when {failing_gpr} has formatting defects"
+        )
+        assert "==> [1/5]" in fail_proc.stdout
+        assert "==> [2/5]" not in fail_proc.stdout
+        assert list(fail_tmp.iterdir()) == []
+
+
+@pytest.mark.regression
+def test_verify_ada_pro_step4_linux_sanitizer_guards_offline(tmp_path: Path) -> None:
+    """Verify Linux scoped 5-rule ``LSAN_OPTIONS`` and ``setarch -R`` TSan guards offline."""
+    crate_dir = tmp_path / "crate"
+    _write_synthetic_alire_crate(crate_dir)
+
+    linux_proc, linux_events, linux_tmp = _run_verify_script_offline(
+        tmp_path / "linux_full",
+        crate_dir,
+        _OfflineVerifyOptions(fake_os=("Linux", "x86_64"), allow_setarch=True),
+    )
+    assert linux_proc.returncode == 0, (
+        f"Simulated Linux run failed:\n{linux_proc.stdout}\n{linux_proc.stderr}"
+    )
+    assert list(linux_tmp.iterdir()) == []
+
+    runners = [ev for ev in linux_events if ev["kind"] == "sanitizer_runner"]
+    assert len(runners) == 2
+    asan_run, tsan_run = runners
+    assert "detect_leaks=1" in asan_run["asan_options"]
+    assert "fast_unwind_on_malloc=0" in asan_run["asan_options"]
+    assert "halt_on_error=1" in asan_run["asan_options"]
+    assert "print_suppressions=0" in asan_run["lsan_options"]
+    assert asan_run["lsan_supp_path"].startswith(str(linux_tmp))
+    assert tuple(asan_run["lsan_supp_rules"]) == EXPECTED_LSAN_SUPPRESSION_RULES
+    assert "halt_on_error=1" in tsan_run["tsan_options"]
+    assert "second_deadlock_stack=1" in tsan_run["tsan_options"]
+
+    setarch_calls = [ev["args"] for ev in linux_events if ev["kind"] == "setarch"]
+    assert ["x86_64", "-R", "true"] in setarch_calls
+    assert any(
+        call[:2] == ["x86_64", "-R"] and call[2].endswith("synthetic_runner")
+        for call in setarch_calls
+        if len(call) >= 3
+    )
+
+    # Confirm `alr run --skip-build` fallback branch is also wrapped by setarch -R.
+    fb_proc, fb_events, fb_tmp = _run_verify_script_offline(
+        tmp_path / "linux_skip_build",
+        crate_dir,
+        _OfflineVerifyOptions(
+            fake_os=("Linux", "x86_64"),
+            allow_setarch=True,
+            emit_runner_bin=False,
+        ),
+    )
+    assert fb_proc.returncode == 0, f"Fallback run failed:\n{fb_proc.stderr}"
+    assert list(fb_tmp.iterdir()) == []
+    assert any(
+        ev["kind"] == "setarch"
+        and ev["args"][:4] == ["x86_64", "-R", "alr", "--non-interactive"]
+        for ev in fb_events
+    )
+
+
+@pytest.mark.regression
+def test_verify_ada_pro_step4_setarch_fallback_and_darwin_offline(
+    tmp_path: Path,
+) -> None:
+    """Verify restricted-container ``setarch`` fallback and macOS ``detect_leaks=0`` offline."""
+    crate_dir = tmp_path / "crate"
+    _write_synthetic_alire_crate(crate_dir)
+
+    no_sa_proc, no_sa_events, no_sa_tmp = _run_verify_script_offline(
+        tmp_path / "linux_no_setarch",
+        crate_dir,
+        _OfflineVerifyOptions(fake_os=("Linux", "x86_64"), allow_setarch=False),
+    )
+    assert no_sa_proc.returncode == 0, f"No-setarch run failed:\n{no_sa_proc.stderr}"
+    assert list(no_sa_tmp.iterdir()) == []
+    no_sa_runners = [ev for ev in no_sa_events if ev["kind"] == "sanitizer_runner"]
+    assert len(no_sa_runners) == 2
+    assert "halt_on_error=1" in no_sa_runners[1]["tsan_options"]
+
+    darwin_proc, darwin_events, darwin_tmp = _run_verify_script_offline(
+        tmp_path / "darwin",
+        crate_dir,
+        _OfflineVerifyOptions(fake_os=("Darwin", "arm64")),
+    )
+    assert darwin_proc.returncode == 0, f"Darwin run failed:\n{darwin_proc.stderr}"
+    assert list(darwin_tmp.iterdir()) == []
+    darwin_runners = [ev for ev in darwin_events if ev["kind"] == "sanitizer_runner"]
+    assert len(darwin_runners) == 1
+    assert "detect_leaks=0" in darwin_runners[0]["asan_options"]
+    assert "detect_leaks=1" not in darwin_runners[0]["asan_options"]
+    assert not darwin_runners[0]["lsan_options"]
+
+
+@pytest.mark.regression
+def test_ada_pro_gnatformat_and_sanitizer_docs_aligned() -> None:
+    """Verify ``verify_ada_pro.sh``, ``SKILL.md``, toolchain reference, and verifier use scoped ``gnatformat``."""
+    toolchain_md = REFERENCES_DIR / "toolchain-sanitizers-testing-and-ci.md"
+    checked_targets = (
+        VERIFY_SCRIPT_PATH,
+        SKILL_MD_PATH,
+        toolchain_md,
+        ADA_IDIOM_VERIFIER_PATH,
+    )
+    matched_commands = 0
+    for target in checked_targets:
+        content = target.read_text(encoding="utf-8")
+        rel_path = target.relative_to(REPO_ROOT)
+        for line_no, line in enumerate(content.splitlines(), start=1):
+            if GNATFORMAT_PROJECT_CHECK_RE.search(line):
+                matched_commands += 1
+                assert "--no-subprojects" in line, (
+                    f"Unscoped gnatformat -P ... --check found at {rel_path}:{line_no}: {line.strip()}"
+                )
+
+    assert matched_commands >= 4
+
+    toolchain_text = toolchain_md.read_text(encoding="utf-8")
+    for required_doc_token in (
+        "gnatformat -P <crate>.gpr --no-subprojects --check",
+        "fast_unwind_on_malloc=0",
+        "LSAN_OPTIONS",
+        'setarch "$(uname -m)" -R',
+    ):
+        assert required_doc_token in toolchain_text, (
+            f"Missing required Issue #78 guidance token {required_doc_token!r} in {toolchain_md.name}"
+        )
+
+
 @pytest.mark.e2e
 def test_ada_pro_verify_script_executes_when_alr_present() -> None:
     """Execute ``skills/ada-pro/scripts/verify_ada_pro.sh`` end-to-end when ``alr`` is available."""
@@ -1061,3 +1631,11 @@ def test_ada_pro_verify_script_executes_when_alr_present() -> None:
         f"verify_ada_pro.sh failed (exit {result.returncode}):\n"
         f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
     )
+    for expected_marker in EXPECTED_VERIFY_STEP_MARKERS:
+        assert expected_marker in result.stdout, (
+            f"Missing expected gate marker {expected_marker!r} in verify_ada_pro.sh stdout:\n"
+            f"{result.stdout}"
+        )
+    assert "-XSANITIZER_MODE=asan_ubsan" in result.stdout
+    if sys.platform == "linux":
+        assert "-XSANITIZER_MODE=tsan" in result.stdout
