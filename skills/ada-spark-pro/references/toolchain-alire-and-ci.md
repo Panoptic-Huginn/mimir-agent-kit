@@ -16,7 +16,7 @@ Always invoke `gprbuild`, `gnatprove`, and `gnatformat` through `alr` (`PATH="$H
 | **Formal Verification Engine** | `gnatprove = ">=16.2.0"` (`gnatprove-16.2.0-1+` Nov 2026) | Ships **Why3 + `cvc5 1.4.2`, `Z3 5.4.1`, `Alt-Ergo v2.6.5`**. **No `colibri` binary is shipped in FSF builds** (never pass `colibri` in `--prover=`). Linux `16.2.0` `z3` links `glibc >= 2.38` (`x86_64`) / `2.39` (`aarch64`, Ubuntu 24.04+); `16.1.0` is retained strictly as a legacy-host fallback only for external Linux hosts with `glibc < 2.38`. |
 | **Formal Companion Library** | `sparklib = "^16.1.0"` (`16.1.0`) | Set `SPARKLIB_MODE = "light"` and `SPARKLIB_BUILD = "Production"` in `[gpr-set-externals]` whenever `No_Allocators` / `No_Secondary_Stack` apply (`"full"` compiles heap/`Controlled` containers; project assertions stay active via `gnat.adc`). |
 | **Multilanguage Builder** | `gprbuild = "26.0.1"` ([gprbuild_ug.html](https://docs.adacore.com/gprbuild-docs/html/gprbuild_ug.html)) | Coordinates Ada 2022, C23, and ASM builds plus Stand-Alone Library encapsulation. |
-| **Formatter & Unit Tests** | `gnatformat = "26.0.0"` / `gnatformat_bin = "26.0.0"`, `aunit = "26.0.0"` | Prefer prebuilt `gnatformat_bin` in CI to avoid compiling Libadalang from source. |
+| **Formatter & Unit Tests** | `gnatformat = "26.0.0"` / `gnatformat_bin = "26.0.0"`, `aunit = "26.0.0"` | Prefer prebuilt `gnatformat_bin` in CI to avoid compiling Libadalang from source; run `alr --non-interactive exec -- gnatformat -P <crate>.gpr --no-subprojects --check` so external Alire deps (`sparklib`, `aunit`) are not traversed. |
 
 ---
 
