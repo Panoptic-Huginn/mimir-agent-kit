@@ -214,12 +214,14 @@ run_sanitizer_pass() {
         shopt -u nullglob
 
         local executables=()
-        local item
-        for item in "${candidates[@]}"; do
-            if [[ -f "${item}" ]] && [[ -x "${item}" ]]; then
-                executables+=("${item}")
-            fi
-        done
+        if [[ "${#candidates[@]}" -gt 0 ]]; then
+            local item
+            for item in "${candidates[@]}"; do
+                if [[ -f "${item}" ]] && [[ -x "${item}" ]]; then
+                    executables+=("${item}")
+                fi
+            done
+        fi
 
         if [[ "${#executables[@]}" -gt 0 ]]; then
             local runner
