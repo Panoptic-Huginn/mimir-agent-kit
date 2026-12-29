@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import ParseResult, urlparse
@@ -28,6 +29,42 @@ AUDIT_SCRIPT_PATH = SCRIPTS_DIR / "audit_spark_proofs.py"
 VERIFY_SCRIPT_PATH = SCRIPTS_DIR / "verify_spark_ada.sh"
 SPARK_SAFETY_RULE_PATH = REPO_ROOT / "rules" / "spark-safety.md"
 SPARK_VERIFIER_AGENT_PATH = REPO_ROOT / "agents" / "spark-proof-verifier.md"
+LOCAL_CI_MATRIX_PATH = (
+    REPO_ROOT / "skills" / "github-flow-lifecycle" / "references" / "local-ci-matrix.md"
+)
+ADA_PRO_TOOLCHAIN_REF_PATH = (
+    REPO_ROOT
+    / "skills"
+    / "ada-pro"
+    / "references"
+    / "toolchain-sanitizers-testing-and-ci.md"
+)
+
+GNATFORMAT_SCAN_ROOTS = (
+    REPO_ROOT / "skills",
+    REPO_ROOT / "agents",
+)
+GNATFORMAT_SCAN_EXCLUDED_DIRS = frozenset({
+    ".git",
+    ".pixi",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "alire",
+    "bin",
+    "lib",
+    "node_modules",
+    "obj",
+})
+EXPECTED_GNATFORMAT_CHECK_FILES = frozenset({
+    "agents/ada-idiom-verifier.md",
+    "skills/ada-pro/SKILL.md",
+    "skills/ada-pro/references/toolchain-sanitizers-testing-and-ci.md",
+    "skills/ada-pro/scripts/verify_ada_pro.sh",
+    "skills/ada-spark-pro/SKILL.md",
+    "skills/github-flow-lifecycle/references/local-ci-matrix.md",
+})
 
 MAX_SKILL_DESCRIPTION_CHARS = 380
 MAX_SKILL_STRIPPED_BODY_BYTES = 18_500
@@ -95,6 +132,143 @@ INLINE_LINK_LABEL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 INLINE_CODE_SPAN_RE = re.compile(r"`[^`]*`")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HTTP_URL_RE = re.compile(r"https?://[^\s()<>[\]\"'`]+")
+TRAILING_CONTINUATION_BACKSLASH_RE = re.compile(r"(?<!\\)(?:\\\\)*\\\s*$")
+GNATFORMAT_COMMAND_SEGMENT_RE = re.compile(
+    r"(?<![\w-])gnatformat(?![\w-])(?P<args>(?:(?!(?<![\w-])gnatformat(?![\w-]))[^`|\n;&])*)"
+)
+GNATFORMAT_PROJECT_FLAG_RE = re.compile(
+    r"(?<!\S)(?:-P(?:\S+|\s+\S+)|--project(?:=\S+|\s+\S+))"
+)
+GNATFORMAT_CHECK_FLAG_RE = re.compile(r"(?<!\S)--check(?![\w-])")
+GNATFORMAT_NO_SUBPROJECTS_FLAG_RE = re.compile(r"(?<!\S)--no-subprojects(?![\w-])")
+ALR_EXEC_GNATFORMAT_RE = re.compile(
+    r"(?<![\w-])alr(?![\w-])"
+    r"(?P<alr_args>(?:(?!(?<![\w-])alr(?![\w-]))[^`|\n;&])*?)"
+    r"(?<!\S)exec(?:\s+--)?\s+(?:\S*/)?gnatformat(?![\w-])"
+)
+ALR_NON_INTERACTIVE_FLAG_RE = re.compile(r"(?<!\S)--non-interactive(?![\w-])")
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class _GnatformatProjectCheckFinding:
+    """Single ``gnatformat`` project-scoped ``--check`` invocation found in text."""
+
+    line_no: int
+    command: str
+    has_no_subprojects: bool
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class _AlrGnatformatExecFinding:
+    """Single ``alr ... exec [--] gnatformat`` invocation found in text."""
+
+    line_no: int
+    command: str
+    has_non_interactive: bool
+
+
+def _iter_logical_lines(text: str) -> list[tuple[int, str]]:
+    """Join shell-style trailing-backslash continuation lines with 1-based line numbers.
+
+    Args:
+        text: Raw UTF-8 document content.
+
+    Returns:
+        List of ``(start_line_number, joined_line_text)`` tuples.
+    """
+    raw_lines = text.splitlines()
+    logical_lines: list[tuple[int, str]] = []
+    idx = 0
+    while idx < len(raw_lines):
+        start_line = idx + 1
+        parts = [raw_lines[idx]]
+        while TRAILING_CONTINUATION_BACKSLASH_RE.search(
+            parts[-1]
+        ) is not None and idx + 1 < len(raw_lines):
+            parts[-1] = parts[-1].rstrip()[:-1].rstrip()
+            idx += 1
+            parts.append(raw_lines[idx].lstrip())
+        logical_lines.append((start_line, " ".join(parts)))
+        idx += 1
+    return logical_lines
+
+
+def _find_gnatformat_project_checks(text: str) -> list[_GnatformatProjectCheckFinding]:
+    """Find ``gnatformat`` command segments combining ``-P``/``--project`` and ``--check``.
+
+    Handles either flag ordering and backslash-continued multi-line shell commands.
+
+    Args:
+        text: Raw UTF-8 document or script content.
+
+    Returns:
+        Ordered list of ``_GnatformatProjectCheckFinding`` entries.
+    """
+    findings: list[_GnatformatProjectCheckFinding] = []
+    for line_no, logical_line in _iter_logical_lines(text):
+        for match in GNATFORMAT_COMMAND_SEGMENT_RE.finditer(logical_line):
+            args = match.group("args")
+            if (
+                GNATFORMAT_PROJECT_FLAG_RE.search(args) is None
+                or GNATFORMAT_CHECK_FLAG_RE.search(args) is None
+            ):
+                continue
+            findings.append(
+                _GnatformatProjectCheckFinding(
+                    line_no=line_no,
+                    command=match.group(0).strip(),
+                    has_no_subprojects=(
+                        GNATFORMAT_NO_SUBPROJECTS_FLAG_RE.search(args) is not None
+                    ),
+                )
+            )
+    return findings
+
+
+def _find_alr_gnatformat_execs(text: str) -> list[_AlrGnatformatExecFinding]:
+    """Find ``alr ... exec [--] gnatformat`` invocations and track ``--non-interactive``.
+
+    Args:
+        text: Raw UTF-8 document or script content.
+
+    Returns:
+        Ordered list of ``_AlrGnatformatExecFinding`` entries.
+    """
+    findings: list[_AlrGnatformatExecFinding] = []
+    for line_no, logical_line in _iter_logical_lines(text):
+        for match in ALR_EXEC_GNATFORMAT_RE.finditer(logical_line):
+            alr_args = match.group("alr_args")
+            findings.append(
+                _AlrGnatformatExecFinding(
+                    line_no=line_no,
+                    command=match.group(0).strip(),
+                    has_non_interactive=(
+                        ALR_NON_INTERACTIVE_FLAG_RE.search(alr_args) is not None
+                    ),
+                )
+            )
+    return findings
+
+
+def _iter_skill_and_agent_text_files() -> list[Path]:
+    """Return sorted candidate files under ``skills/`` and ``agents/`` skipping caches.
+
+    Returns:
+        Deterministic sorted list of regular files under ``skills/`` and ``agents/``.
+    """
+    candidates: list[Path] = []
+    for scan_root in GNATFORMAT_SCAN_ROOTS:
+        assert scan_root.is_dir(), (
+            f"Missing required scan root: {scan_root.relative_to(REPO_ROOT)}"
+        )
+        for path in sorted(scan_root.rglob("*")):
+            if not path.is_file():
+                continue
+            rel_parts = path.relative_to(scan_root).parts
+            if any(part in GNATFORMAT_SCAN_EXCLUDED_DIRS for part in rel_parts[:-1]):
+                continue
+            candidates.append(path)
+    return candidates
 
 
 def _extract_parsed_urls(text: str) -> list[ParseResult]:
@@ -798,6 +972,274 @@ def test_ada_spark_pro_gnatprove_162_and_os_split_gnat_toolchain_alignment() -> 
         assert stale_token not in combined_docs, (
             f"Stale GNATprove version bound '{stale_token}' found in ada-spark-pro suite"
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("sample", "expected_scoped_flags"),
+    [
+        pytest.param(
+            "alr --non-interactive exec -- gnatformat -P foo.gpr --check",
+            [False],
+            id="unscoped-project-then-check",
+        ),
+        pytest.param(
+            "gnatformat --check -P foo.gpr",
+            [False],
+            id="unscoped-check-then-project",
+        ),
+        pytest.param(
+            "gnatformat -Pfoo.gpr --check",
+            [False],
+            id="unscoped-compact-project-flag",
+        ),
+        pytest.param(
+            "gnatformat --check --project=foo.gpr",
+            [False],
+            id="unscoped-long-project-flag",
+        ),
+        pytest.param(
+            "alr --non-interactive exec -- gnatformat \\\n  -P foo.gpr \\\n  --check",
+            [False],
+            id="unscoped-multiline-continuation",
+        ),
+        pytest.param(
+            "gnatformat -P foo.gpr --check && echo --no-subprojects",
+            [False],
+            id="unscoped-flag-on-later-chained-command",
+        ),
+        pytest.param(
+            "gnatformat -P foo.gpr --no-subprojects-extra --check",
+            [False],
+            id="unscoped-prefix-collision-flag",
+        ),
+        pytest.param(
+            "gnatformat -P foo.gpr --no-subprojects --check",
+            [True],
+            id="scoped-between-project-and-check",
+        ),
+        pytest.param(
+            "gnatformat --no-subprojects -P foo.gpr --check",
+            [True],
+            id="scoped-before-project-and-check",
+        ),
+        pytest.param(
+            "gnatformat -P foo.gpr --check --no-subprojects",
+            [True],
+            id="scoped-after-project-and-check",
+        ),
+        pytest.param(
+            "gnatformat --check --no-subprojects -P foo.gpr",
+            [True],
+            id="scoped-reverse-order-between",
+        ),
+        pytest.param(
+            "gnatformat --check -P foo.gpr --no-subprojects",
+            [True],
+            id="scoped-reverse-order-trailing",
+        ),
+        pytest.param(
+            (
+                "alr --non-interactive exec -- gnatformat \\\n"
+                "  -P foo.gpr \\\n"
+                "  --no-subprojects \\\n"
+                "  --check"
+            ),
+            [True],
+            id="scoped-multiline-continuation",
+        ),
+        pytest.param(
+            (
+                "`gnatformat -P a.gpr --no-subprojects --check` && "
+                "`gnatformat -P b.gpr --check`"
+            ),
+            [True, False],
+            id="mixed-two-commands-same-line",
+        ),
+        pytest.param(
+            "gnatformat -P foo.gpr",
+            [],
+            id="ignored-in-place-format-without-check",
+        ),
+        pytest.param(
+            "gnatformat --no-subprojects --check",
+            [],
+            id="ignored-prose-summary-without-project",
+        ),
+    ],
+)
+def test_gnatformat_project_check_scanner_flag_orders_and_edge_cases(
+    sample: str,
+    expected_scoped_flags: list[bool],
+) -> None:
+    """Verify the ``gnatformat`` scanner detects both flag orders and ``--no-subprojects`` placement."""
+    findings = _find_gnatformat_project_checks(sample)
+    assert [item.has_no_subprojects for item in findings] == expected_scoped_flags
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("sample", "expected_non_interactive_flags"),
+    [
+        pytest.param(
+            "alr exec -- gnatformat -P foo.gpr --no-subprojects --check",
+            [False],
+            id="bare-alr-exec",
+        ),
+        pytest.param(
+            (
+                "`alr --non-interactive build --validation` && "
+                "`alr exec -- gnatformat -P foo.gpr --no-subprojects --check`"
+            ),
+            [False],
+            id="bare-alr-exec-after-chained-non-interactive-command",
+        ),
+        pytest.param(
+            "alr exec -- \\\n  gnatformat -P foo.gpr --no-subprojects --check",
+            [False],
+            id="bare-alr-exec-multiline",
+        ),
+        pytest.param(
+            "alr --non-interactive exec -- gnatformat -P foo.gpr --no-subprojects --check",
+            [True],
+            id="non-interactive-alr-exec",
+        ),
+        pytest.param(
+            "alr -C crate --non-interactive exec -- gnatformat -P foo.gpr --no-subprojects --check",
+            [True],
+            id="non-interactive-with-extra-alr-flag",
+        ),
+    ],
+)
+def test_alr_exec_gnatformat_scanner_non_interactive_detection(
+    sample: str,
+    expected_non_interactive_flags: list[bool],
+) -> None:
+    """Verify the ``alr exec -- gnatformat`` scanner detects missing ``--non-interactive`` flags."""
+    findings = _find_alr_gnatformat_execs(sample)
+    assert [item.has_non_interactive for item in findings] == (
+        expected_non_interactive_flags
+    )
+
+
+@pytest.mark.regression
+def test_ada_spark_pro_and_local_ci_matrix_gnatformat_docs_aligned() -> None:
+    """Verify Issue #82 scoped ``gnatformat`` commands across ``ada-spark-pro``, ``ada-pro``, and ``local-ci-matrix.md``."""
+    skill_md_text = SKILL_MD_PATH.read_text(encoding="utf-8")
+    expected_spark_skill_cmd = (
+        "alr --non-interactive exec -- gnatformat "
+        "-P <project_name>.gpr --no-subprojects --check"
+    )
+    assert expected_spark_skill_cmd in skill_md_text, (
+        "skills/ada-spark-pro/SKILL.md must invoke scoped non-interactive gnatformat: "
+        f"{expected_spark_skill_cmd!r}"
+    )
+
+    spark_toolchain_path = REFERENCES_DIR / "toolchain-alire-and-ci.md"
+    spark_toolchain_text = spark_toolchain_path.read_text(encoding="utf-8")
+    expected_crate_cmd = (
+        "alr --non-interactive exec -- gnatformat "
+        "-P <crate>.gpr --no-subprojects --check"
+    )
+    for required_token in ("gnatformat_bin", "--no-subprojects", expected_crate_cmd):
+        assert required_token in spark_toolchain_text, (
+            f"Missing required Issue #82 token {required_token!r} in "
+            f"{spark_toolchain_path.relative_to(REPO_ROOT)}"
+        )
+
+    assert ADA_PRO_TOOLCHAIN_REF_PATH.is_file(), (
+        f"Missing {ADA_PRO_TOOLCHAIN_REF_PATH.relative_to(REPO_ROOT)}"
+    )
+    ada_pro_toolchain_text = ADA_PRO_TOOLCHAIN_REF_PATH.read_text(encoding="utf-8")
+    assert expected_crate_cmd in ada_pro_toolchain_text, (
+        "skills/ada-pro/references/toolchain-sanitizers-testing-and-ci.md must use "
+        f"{expected_crate_cmd!r}"
+    )
+
+    assert LOCAL_CI_MATRIX_PATH.is_file(), (
+        f"Missing {LOCAL_CI_MATRIX_PATH.relative_to(REPO_ROOT)}"
+    )
+    matrix_rows = [
+        line
+        for line in LOCAL_CI_MATRIX_PATH.read_text(encoding="utf-8").splitlines()
+        if line.startswith("|")
+    ]
+    for skill_marker in ("`/ada-pro`", "`/ada-spark-pro`"):
+        matching_rows = [row for row in matrix_rows if skill_marker in row]
+        assert len(matching_rows) == 1, (
+            f"Expected exactly 1 local-ci-matrix.md row for {skill_marker}, "
+            f"found {len(matching_rows)}"
+        )
+        assert expected_crate_cmd in matching_rows[0], (
+            f"local-ci-matrix.md row for {skill_marker} must use "
+            f"{expected_crate_cmd!r}; got: {matching_rows[0]}"
+        )
+
+
+@pytest.mark.regression
+def test_repo_wide_skills_and_agents_gnatformat_checks_require_no_subprojects() -> None:
+    """Enforce zero unscoped ``gnatformat -P ... --check`` examples across ``skills/`` and ``agents/``."""
+    discovered_files: set[str] = set()
+    unscoped_violations: list[str] = []
+
+    for path in _iter_skill_and_agent_text_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = path.relative_to(REPO_ROOT).as_posix()
+        findings = _find_gnatformat_project_checks(text)
+        if findings:
+            discovered_files.add(rel_path)
+            unscoped_violations.extend(
+                f"{rel_path}:{item.line_no}: {item.command}"
+                for item in findings
+                if not item.has_no_subprojects
+            )
+
+    missing_expected = sorted(EXPECTED_GNATFORMAT_CHECK_FILES - discovered_files)
+    assert not missing_expected, (
+        "Repo-wide gnatformat check scan missed expected files (vacuity guard): "
+        f"{missing_expected}; discovered={sorted(discovered_files)}"
+    )
+    assert not unscoped_violations, (
+        "Unscoped gnatformat project --check invocation(s) missing --no-subprojects:\n"
+        + "\n".join(f"  - {entry}" for entry in unscoped_violations)
+    )
+
+
+@pytest.mark.regression
+def test_repo_wide_skills_and_agents_alr_exec_gnatformat_requires_non_interactive() -> (
+    None
+):
+    """Enforce ``--non-interactive`` on every ``alr ... exec -- gnatformat`` across ``skills/`` and ``agents/``."""
+    discovered_files: set[str] = set()
+    interactive_violations: list[str] = []
+
+    for path in _iter_skill_and_agent_text_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel_path = path.relative_to(REPO_ROOT).as_posix()
+        findings = _find_alr_gnatformat_execs(text)
+        if findings:
+            discovered_files.add(rel_path)
+            interactive_violations.extend(
+                f"{rel_path}:{item.line_no}: {item.command}"
+                for item in findings
+                if not item.has_non_interactive
+            )
+
+    missing_expected = sorted(EXPECTED_GNATFORMAT_CHECK_FILES - discovered_files)
+    assert not missing_expected, (
+        "Repo-wide alr exec gnatformat scan missed expected files (vacuity guard): "
+        f"{missing_expected}; discovered={sorted(discovered_files)}"
+    )
+    assert not interactive_violations, (
+        "Interactive alr exec -- gnatformat invocation(s) missing --non-interactive:\n"
+        + "\n".join(f"  - {entry}" for entry in interactive_violations)
+    )
 
 
 @pytest.mark.e2e

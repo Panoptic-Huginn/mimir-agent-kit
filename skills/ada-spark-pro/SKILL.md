@@ -163,8 +163,8 @@ alr --non-interactive gnatprove \
   --level=4 --prover=cvc5,z3,altergo \
   --checks-as-errors=on --proof-warnings=on --warnings=error --report=all -j0
 
-# 3. Code formatting check
-alr exec -- gnatformat -P <project_name>.gpr --check
+# 3. Code formatting check (root project only)
+alr --non-interactive exec -- gnatformat -P <project_name>.gpr --no-subprojects --check
 
 # 4. SARIF, waiver, and ghost-stripping audit via Pixi Python 3.15
 #    CLI flags: --project-dir PATH | --obj-dir PATH | --format {markdown,json}
